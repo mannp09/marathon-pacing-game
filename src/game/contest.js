@@ -8,11 +8,14 @@ import { RIVALS } from '../content/races.js';
 import { fromShape } from '../content/courses.js';
 import { STEPS } from '../core/course.js';
 import { Athlete, reachOf } from './athlete.js';
+import { PACE, TICK } from './clock.js';
+import { alongOf, homes, pocket, stepLanes } from './lanes.js';
 import { metersAt, rivalRun } from './rivals.js';
+import { SIDES, STATIONS, VO2MAX } from './rules.js';
+import { burnOf, COOLED, dragOf, gustAt, HEAT_COST, warming, WIND } from './weather.js';
+import { LONG } from './track.js';
 
-export const TICK = 1 / 60; // real seconds
-export const PACE = 130; // race seconds in each real one
-export const VO2MAX = 50;
+export { PACE, SIDES, STATIONS, TICK };
 export const LOW = 0.5;
 export const RED = 0.86;
 export const KICK = 2000; // meters from the line where the kick opens up
@@ -22,23 +25,15 @@ const EASE = 0.15; // and lost in a second of rest
 const LEAN = 1.5; // how hard a slope leans on effort
 const OPENING = 0.62; // everybody starts from a jog
 
-const NEAR = 190; // meters behind someone where the slipstream begins
-const CLOSE = 60;
-const STILL_AIR = 0.04; // saved by tucking in on a calm day
-const WIND = 0.14; // what a full headwind adds alone
-const SHELTER = 0.8; // the share of the wind that someone else takes
+export const NEAR = 190; // meters behind someone where the slipstream begins
+export const CLOSE = 60;
 
-export const STATIONS = [5, 10, 15, 20, 25, 30, 35, 40].map((km) => km * 1000);
 export const GRAB = 270; // meters either side of the table that count
 export const CLEAN = 115;
+const BESIDE = 75; // more of both when you run close to the table
 const FUMBLE = 7; // race seconds lost to a clumsy grab
-const HOTTER = 0.34; // extra fuel burned at full heat
-const COOLED = 0.3;
 
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
-
-/** Gusts come and go along the road, the same every time. */
-export const gustAt = (at) => 0.72 + 0.28 * Math.sin(at * 31 + 1) * Math.sin(at * 12.7);
 
 export class Contest {
   constructor(race) {
@@ -49,6 +44,7 @@ export class Contest {
     this.steady = OPENING; // effort over the last moments, which is what the reach is judged by
     this.heat = 0;
     this.shelter = 0;
+    this.company = 0.5; // shelter over the last while, which the reach expects to go on
     this.behind = null;
     this.next = 0;
     this.taken = STATIONS.map(() => null); // 'clean', 'fumbled' or 'missed'
@@ -59,9 +55,12 @@ export class Contest {
     this.sheltered = 0; // steps spent tucked in
     this.reach = this.course.length;
     this.ticks = 0;
-    const weather = (at) => ({ drag: 1 + (race.wind ?? 0) * WIND * gustAt(at) * 0.5, heat: 1 + (race.heat ?? 0) * HOTTER * at * 0.6 });
+    const weather = (at) => ({ drag: 1 + (race.wind ?? 0) * WIND * gustAt(at) * 0.5, heat: 1 + (race.heat ?? 0) * HEAT_COST * at * 0.6 });
     this.rivals = race.field.map((finish, k) => rivalRun(this.course, RIVALS[k], finish, STATIONS, weather));
     for (const rival of this.rivals) Object.assign(rival, { meters: 0, dry: false });
+    const places = homes();
+    this.rivals.forEach((rival, k) => (rival.place = places[k]));
+    this.you = { lane: 0, drift: 0 }; // where you are across the road, 0 in the middle
   }
 
   get left() {
@@ -78,18 +77,31 @@ export class Contest {
 
   /** Extra cost of the air right now, sheltered or not. */
   get drag() {
-    const wind = (this.race.wind ?? 0) * WIND * gustAt(this.body.meters / this.course.length);
-    return (1 + wind * (1 - SHELTER * this.shelter)) * (1 - STILL_AIR * this.shelter);
+    return dragOf(this.race, this.body.meters / this.course.length, this.shelter);
   }
 
   get burn() {
-    return 1 + HOTTER * this.heat;
+    return burnOf(this.heat);
+  }
+
+  /** How much closer to the next table you have steered, from 0 to 1. */
+  get beside() {
+    return clamp(((SIDES[this.next] ?? 0) * this.you.lane) / 1.8, 0, 1);
+  }
+
+  /** Meters either side of the table that make a clean grab from here. */
+  get clean() {
+    return CLEAN + BESIDE * this.beside;
+  }
+
+  get grabbing() {
+    return GRAB + BESIDE * this.beside;
   }
 
   /** The station that can be reached for now, or null. */
   get station() {
     const at = STATIONS[this.next];
-    return at !== undefined && Math.abs(at - this.body.meters) <= GRAB ? this.next : null;
+    return at !== undefined && Math.abs(at - this.body.meters) <= this.grabbing ? this.next : null;
   }
 
   /** Where you stand, 1 for first. */
@@ -105,7 +117,7 @@ export class Contest {
     const { station } = this;
     if (station === null || this.finish !== null) return null;
     const off = Math.abs(STATIONS[station] - this.body.meters);
-    const how = off <= CLEAN ? 'clean' : 'fumbled';
+    const how = off <= this.clean ? 'clean' : 'fumbled';
     this.taken[station] = how;
     this.next++;
     this.body.eat();
@@ -114,12 +126,17 @@ export class Contest {
     return how;
   }
 
-  /** @returns {string[]} what happened in this step: 'missed', 'wall', 'finish' */
-  step(holding) {
+  /**
+   * @param {boolean} holding  whether you push
+   * @param {number} steer  -1 for left to 1 for right; 0 goes back to the middle
+   * @returns {string[]} what happened in this step: 'missed', 'wall', 'finish'
+   */
+  step(holding, steer = 0) {
     const events = [];
     if (this.finish !== null) {
       this.after = (this.after ?? 0) + TICK * PACE;
       this.#moveRivals(this.finish + this.after);
+      this.#lanes(0);
       return events;
     }
     this.ticks++;
@@ -133,8 +150,10 @@ export class Contest {
     this.effort = clamp(this.effort + rate * TICK, LOW, Math.min(top, Math.max(LOW, body.ceiling)));
     this.steady += (this.effort - this.steady) * TICK * 1.6;
 
+    this.#lanes(steer);
     this.#tuckIn();
-    if (race.heat) this.heat = clamp(this.heat + TICK * race.heat * (0.012 + 0.05 * at) * (this.effort / 0.78) ** 2, 0, 1);
+    this.company += (this.shelter - this.company) * TICK * 0.12;
+    this.heat = clamp(this.heat + TICK * warming(race, at, this.effort), 0, 1);
 
     // Late in a lost race the clock runs on faster, so a walk home is not a punishment.
     const dt = TICK * PACE * (body.wall === null ? 1 : 1.5);
@@ -154,7 +173,7 @@ export class Contest {
       this.trace.push(secondsBefore + share * (body.seconds - secondsBefore));
       this.efforts.push(this.effort);
     }
-    if (STATIONS[this.next] !== undefined && body.meters > STATIONS[this.next] + GRAB) {
+    if (STATIONS[this.next] !== undefined && body.meters > STATIONS[this.next] + this.grabbing) {
       this.taken[this.next] = 'missed';
       this.next++;
       events.push('missed');
@@ -167,7 +186,7 @@ export class Contest {
       events.push('finish');
     }
     this.#moveRivals(body.seconds);
-    if (this.ticks % 6 === 0) this.reach = reachOf(body, course, this.steady, { drag: this.drag, heat: this.burn }, STATIONS.slice(this.next));
+    if (this.ticks % 6 === 0) this.reach = reachOf(body, course, this.steady, { race, heat: this.heat, shelter: this.company }, STATIONS.slice(this.next));
     return events;
   }
 
@@ -178,20 +197,25 @@ export class Contest {
     }
   }
 
-  /** Find the runner just ahead, and how much of the slipstream you are in. */
+  /** Find the pocket behind a runner just ahead, and how deep in it you are. */
   #tuckIn() {
-    let gap = Infinity;
+    let to = 0;
     this.behind = null;
     for (const rival of this.rivals) {
       const ahead = rival.meters - this.body.meters;
-      if (ahead > CLOSE && ahead < NEAR && ahead < gap) {
-        gap = ahead;
-        this.behind = rival;
-      }
+      if (ahead <= CLOSE || ahead >= NEAR) continue;
+      const deep = pocket(rival.place.lane - this.you.lane);
+      if (deep > to) [to, this.behind] = [deep, rival];
     }
-    const to = this.behind ? 1 : 0;
-    this.shelter = clamp(this.shelter + Math.sign(to - this.shelter) * TICK * 2.4, 0, 1);
+    if (to < 0.3) this.behind = null;
+    const change = TICK * 2.4;
+    this.shelter = clamp(to, this.shelter - change, this.shelter + change);
     this.sheltered += to;
+  }
+
+  #lanes(steer) {
+    const { length } = this.course;
+    stepLanes(this.you, this.rivals.map((r) => r.place), (this.body.meters / length) * LONG, this.rivals.map((r, k) => alongOf(k, r.meters, length)), steer, TICK);
   }
 }
 

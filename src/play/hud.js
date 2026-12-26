@@ -1,6 +1,6 @@
 // Everything flat on top of the race: numbers, the push control, the gel ring, names.
 
-import { GRAB, CLEAN, LOW, STATIONS } from '../game/contest.js';
+import { LOW, SIDES, STATIONS } from '../game/contest.js';
 import { clock } from '../core/units.js';
 import { Strip } from './strip.js';
 
@@ -127,17 +127,21 @@ export class Hud {
   #gel(contest) {
     const at = STATIONS[contest.next];
     const ahead = at === undefined ? Infinity : at - contest.body.meters;
-    const show = ahead < SEEN && ahead > -GRAB && contest.finish === null;
+    const show = ahead < SEEN && ahead > -contest.grabbing && contest.finish === null;
     const button = $('gel');
     if (button.hidden === show) button.hidden = !show;
     if (!show) return;
     // The ring shrinks onto the button and meets it at the table.
-    this.closing.setAttribute('r', String(34 + clamp(Math.abs(ahead) / SEEN, 0, 1) * 62));
-    button.classList.toggle('now', Math.abs(ahead) <= CLEAN);
+    this.closing.setAttribute('r', String(34 + clamp(Math.abs(ahead) / SEEN, 0, 1) * (innerWidth < 720 ? 42 : 62)));
+    button.classList.toggle('left', SIDES[contest.next] < 0);
+    button.classList.toggle('now', Math.abs(ahead) <= contest.clean);
   }
 
   /** Names over the few runners close enough to matter. */
-  name(heads, contest) {
+  name(all, contest) {
+    // Big words go first: no name shows behind them.
+    const { over } = this;
+    const heads = over && performance.now() < over.until ? all.filter(({ x, y }) => Math.abs(x - over.x) > over.wide || Math.abs(y - 12 - over.y) > over.high) : all;
     heads.forEach(({ k, x, y }, n) => {
       const tag = (this.tags[n] ??= this.#tag());
       if (tag.dataset.k !== String(k)) {
@@ -165,7 +169,8 @@ export class Hud {
     box.className = 'shout';
     box.textContent = text;
     if (!text) return;
-    void box.offsetWidth; // start the motion again
+    // Reading its size also starts the motion again.
+    this.over = { x: innerWidth / 2, y: box.offsetTop, wide: box.offsetWidth / 2 + 44, high: box.offsetHeight / 2 + 34, until: performance.now() + 1300 };
     box.className = `shout on ${how}`;
   }
 

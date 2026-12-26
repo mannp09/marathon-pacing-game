@@ -6,7 +6,7 @@
 
 ![A runner in white in the middle of a race, seen from behind, with rivals ahead, a crowd on both sides and an effort dial below](preview.png)
 
-There is one control, your effort. Go too hard and the fuel burns off faster than you can eat it. Then comes the wall, and the rest of the field goes by. The runner who spends evenly wins.
+Your effort is the race. Go too hard and the fuel burns off faster than you can eat it. Then comes the wall, and the rest of the field goes by. The runner who spends evenly wins.
 
 ## How To Play
 
@@ -14,13 +14,20 @@ There is one control, your effort. Go too hard and the fuel burns off faster tha
 |---|---|---|---|
 | Push | Hold Space | Hold anywhere | Hold anywhere |
 | Ease | Let go | Let go | Let go |
+| Move left or right | Left and Right, or A and D | Slide while you hold | Tilt the phone, or slide the finger that holds |
 | Take a gel | Enter or G | Gel button | Gel button, or a second finger |
 | Pause | P or Esc | Pause button | Pause button |
 
 - **Watch the green line.** The course at the top turns red past the point where your tank runs out.
-- **Take the gels.** There is a table every 5 km. Tap as the ring closes.
-- **Tuck in.** Behind another runner the air is cheaper, and on the coast it is a lot cheaper.
+- **Take the gels.** There is a table every 5 km. Tap as the ring closes. The arrow says which side the table is on, and being on that side gives you more time.
+- **Tuck in.** Move behind another runner, onto the soft patch on the road, and the air is cheaper. On the coast it is a lot cheaper.
 - **Empty the tank.** In the last 2 km you can push past your limit, if you saved something for it.
+
+Level the phone, or let go, and you drift back to the middle. You can win from there without ever steering.
+
+However you hold the phone at the start counts as level. An iPhone asks before it shares motion, and if you say no, sliding a finger works instead. Tilt can be turned off in the pause menu.
+
+Music and Sound Effects have their own switches on the title and in the pause menu. The speaker button during a race turns off both.
 
 ## Six Races
 
@@ -33,7 +40,7 @@ There is one control, your effort. Go too hard and the fuel burns off faster tha
 | Big Climb Late | A mountain at 29 km |
 | The Big One | Hills, wind and heat, against the best field |
 
-Eleven rivals run each one, with their own habits. Some go out too fast and pay for it. The first three places take the medals. All six races are open from the start, and your best run comes back as a ghost to chase. Bests are kept in your browser and nowhere else.
+Eleven rivals run each one, with their own habits. Some go out too fast and pay for it. The first three places take the medals. All six races are open from the start, and your best run comes back as a pale blue ghost to chase. Bests are kept in your browser and nowhere else.
 
 ## Plan Lab
 
@@ -61,7 +68,7 @@ Effort is power as a share of VO2max: `C(i) x speed / top power`.
 share = max(0.45, 1.73 x effort^2.5)
 ```
 
-This curve is a fit made for this project. It passes within one standard deviation of all three trained-cyclist measurements by van Loon and colleagues (2001), and climbs about as steeply as the glycogen depletion in Gollnick and colleagues (1974). It passes 100% near 80% effort, where the extra stands for glycogen that turns to lactate.
+This curve is a fit made for this project. It passes within one standard error of all three means that van Loon and colleagues (2001) measured in eight trained cyclists, and climbs about as steeply as the glycogen depletion in Gollnick and colleagues (1974). It passes 100% near 80% effort, where the extra stands for glycogen that turns to lactate.
 
 **3. The tank is small.** The store is 1,600 kcal, the typical trained figure in Rapoport (2010). A gel adds 25 g, and the gut passes on at most 60 g an hour, so late gels arrive too late. When the store is empty, the runner drops to half effort, or slightly more while a gel is still arriving.
 
@@ -69,7 +76,11 @@ This curve is a fit made for this project. It passes within one standard deviati
 
 ### What Is Made Up For The Game
 
-How quickly effort rises and falls, the lean of a climb, the timing at the tables, the kick, and the size of the wind, the slipstream and the heat. They are set so that the races play well, not taken from a study. A headwind costs up to 14% more energy alone, a runner in front takes 80% of that away, and full heat burns 34% more fuel.
+How quickly effort rises and falls, the lean of a climb, the timing at the tables, the room each side of the road gives you, the kick, and the size of the wind, the slipstream and the heat. They are set so that the races play well, not taken from a study. A headwind costs about 10% more energy alone, 14% in the strongest gusts. A runner in front takes 80% of that away, and full heat burns 34% more fuel.
+
+### Where The Sound Comes From
+
+There are no recordings. The crowd is dozens of separate voices, each a simple model of a throat and mouth, with hand claps, a whistle and a cowbell mixed in. It is loud where people stand and thin where they do not. The music is an original piece in D major at 76 beats a minute, written as notes in [`src/content/song.js`](src/content/song.js) and played by an electric piano, bass and drums that are also made in code.
 
 ### What It Leaves Out
 
@@ -89,9 +100,12 @@ src/view/     Plan Lab
 |---|---|
 | [`src/game/contest.js`](src/game/contest.js) | A race, moved on one step at a time |
 | [`src/game/athlete.js`](src/game/athlete.js) | One body, and how far its tank will reach |
+| [`src/game/lanes.js`](src/game/lanes.js), [`src/game/tilt.js`](src/game/tilt.js) | Who is where across the road, and what a tilt means |
 | [`src/game/rivals.js`](src/game/rivals.js) | The field, and why some of it hits the wall |
 | [`src/game/lesson.js`](src/game/lesson.js) | What the race was about, in a sentence |
 | [`src/core/cost.js`](src/core/cost.js), [`src/core/fuel.js`](src/core/fuel.js) | The price of a slope, and the fuel behind an effort |
+| [`src/play/steering.js`](src/play/steering.js) | Tilt, a sliding finger or keys, as one wheel |
+| [`src/play/sound.js`](src/play/sound.js), [`crowd.js`](src/play/crowd.js), [`music.js`](src/play/music.js) | The mixer, the crowd and the band |
 | [`src/play/runners.js`](src/play/runners.js) | One skeleton, posed for everybody |
 | [`src/play/scenery.js`](src/play/scenery.js) | Land, road, crowds and tables |
 | [`src/play/view.js`](src/play/view.js) | The 3D scene and its cameras |
@@ -114,7 +128,7 @@ Any static server works. Opening the file directly does not, because browsers bl
 npm test
 ```
 
-Scripted players race every course. The tests check that a level effort wins each one, that every medal can be reached, that a fast start and a flat-out start lose, and that the green line tells the truth. They also check the formulas against the published numbers, and that broken files, addresses and saved data are refused.
+Scripted players race every course. The tests check that a level effort wins each one, that every medal can be reached, that a fast start and a flat-out start lose, and that the green line tells the truth on every course. They check that the runner never leaves the middle alone, that tilt means the same in every way of holding a phone, and that the music stays in key. They also check the formulas against the published numbers, and that broken files, addresses and saved data are refused.
 
 ## Sources
 

@@ -3,6 +3,8 @@ import test from 'node:test';
 import { RACES, RIVALS } from '../src/content/races.js';
 import { LOOKS } from '../src/content/looks.js';
 import { CLEAN, Contest, GRAB, MEDALS, medalFor, PACE, STATIONS, TICK } from '../src/game/contest.js';
+import { levelOf } from '../src/game/level.js';
+import { dragOf } from '../src/game/weather.js';
 import { careful, playRace, steady } from './player.js';
 
 const [flat] = RACES;
@@ -156,17 +158,43 @@ test('climbs lean on your effort and descents let it go', () => {
   assert.ok(up > down);
 });
 
-test('the green line tells the truth: hold that effort and the tank ends where it said', () => {
-  const contest = runTo(flat, 12000, steady(0.84));
-  for (let n = 0; n < 240; n++) contest.step(contest.effort < 0.84);
-  const said = contest.reach;
-  assert.ok(said < contest.course.length);
-  while (contest.body.wall === null && contest.finish === null) {
-    const at = STATIONS[contest.next];
-    if (contest.station !== null && contest.body.meters >= at) contest.grab();
-    contest.step(contest.effort < 0.84);
-  }
-  assert.ok(Math.abs(contest.body.wall - said) < 1500, `said ${said}, was ${contest.body.wall}`);
+for (const r of RACES) {
+  test(`${r.name}: the green line tells the truth, whatever the weather`, () => {
+    for (const [effort, from] of [[0.8, 8000], [0.84, 12000], [0.78, 20000]]) {
+      const contest = new Contest(r);
+      let said = null;
+      while (contest.body.wall === null && contest.finish === null) {
+        if (contest.station !== null && contest.body.meters >= STATIONS[contest.next]) contest.grab();
+        contest.step(contest.effort < effort);
+        if (said === null && contest.body.meters > from) said = contest.reach;
+      }
+      assert.ok(Math.abs(contest.body.wall - said) < 1600, `${effort} from ${from}: said ${Math.round(said)}, was ${Math.round(contest.body.wall)}`);
+    }
+  });
+
+  test(`${r.name}: the effort it says will last does last, and a little more does not`, () => {
+    const level = Math.floor(levelOf(r) * 100) / 100;
+    assert.equal(playRace(r, steady(level)).contest.body.wall, null);
+    assert.notEqual(playRace(r, steady(level + 0.03)).contest.body.wall, null);
+  });
+}
+
+test('wind, heat and a late climb lower the effort that lasts', () => {
+  for (const id of ['coast', 'desert', 'climb', 'big']) assert.ok(levelOf(race(id)) < levelOf(flat), id);
+});
+
+test('alone, the wind takes about one step in eleven', () => {
+  let drag = 0;
+  for (let k = 0; k < 1000; k++) drag += dragOf(race('coast'), (k + 0.5) / 1000, 0) / 1000;
+  const lost = 1 - 1 / drag;
+  assert.ok(Math.abs(1 / lost - 11) < 0.5, `one in ${1 / lost}`);
+  assert.ok(dragOf(race('coast'), 0.5, 1) < 1.01);
+});
+
+test('The Big One has the strongest runners at the front', () => {
+  const field = (r) => new Contest(r).rivals.slice(0, 3).map((x) => x.vo2max);
+  const big = field(race('big'));
+  for (const r of RACES.filter(({ id }) => id !== 'big')) field(r).forEach((fit, k) => assert.ok(big[k] > fit, `${r.name}, place ${k + 1}`));
 });
 
 test('the kick only opens near the line, and only with fuel left', () => {

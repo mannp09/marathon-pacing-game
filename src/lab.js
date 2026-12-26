@@ -48,7 +48,7 @@ const longest = () => Math.max(...field().map(({ id }) => races[id].finish));
 const stage = makeStage();
 const curve = new Curve($('curve'), {
   onHandle: (k, pace) => !locked('plan') && change({ plan: moveHandle(course, setup.plan, setup.goal, k, pace) }),
-  onGel: (k, to) => change({ gels: moveGel(setup.gels, k, to) }),
+  onGel: (k, to) => !locked('gels') && change({ gels: moveGel(setup.gels, k, to) }),
   onDropGel: (k) => !locked('gels') && !locked('count') && change({ gels: dropGel(setup.gels, k) }),
   onScrub: (at) => {
     setPlaying(false);
@@ -153,7 +153,6 @@ const pickSplits = segmented($('splits-of'), RUNNERS, (id) => {
 fillSelect($('speed'), SPEEDS.map((s) => ({ id: s, name: `${s}x Speed` })));
 $('speed').value = speed;
 fillSelect($('course'), COURSES);
-fillSelect($('distance'), DISTANCES);
 fillSelect($('vo2max'), FITNESS.map((v) => ({ id: v, name: `VO2max ${v}` })));
 
 function showSplits() {
@@ -176,7 +175,10 @@ function showSetup() {
   $('verdict').textContent = verdict(races.you, rivals, goal, unit());
 
   $('course').value = setup.course;
-  $('distance').value = setup.distance;
+  // A visitor's own file has its own length, which is seldom a marathon.
+  const mine = setup.course === 'own';
+  fillSelect($('distance'), mine ? [{ id: 'own', name: `${distance(course.length, unit())} ${unit().short}` }] : DISTANCES);
+  $('distance').value = mine ? 'own' : setup.distance;
   $('vo2max').value = setup.vo2max;
   Object.assign($('goal'), { min: range.fastest / 60, max: range.slowest / 60 });
   $('goal').value = goal / 60;

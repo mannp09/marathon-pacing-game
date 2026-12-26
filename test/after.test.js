@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RACES } from '../src/content/races.js';
 import { sampleAt } from '../src/core/course.js';
-import { Contest } from '../src/game/contest.js';
+import { Contest, STATIONS } from '../src/game/contest.js';
 import { fives, GEL_METERS, halves, lesson } from '../src/game/lesson.js';
 import { metersAt } from '../src/game/rivals.js';
 import { keep, POINTS, recall, remember } from '../src/game/saved.js';
 import { CUTS, LONG, makeTrack, spot } from '../src/game/track.js';
 import { careful, playRace, steady } from './player.js';
 
-const [flat, , coast] = RACES;
+const [flat, , coast, desert] = RACES;
 const shelf = (text) => {
   const box = { text };
   return { getItem: () => box.text ?? null, setItem: (_, value) => { box.text = value; }, box };
@@ -29,19 +29,53 @@ test('splits and halves add up to the finish', () => {
   assert.ok(Math.abs(halves(contest).reduce((a, b) => a + b) - contest.finish) < 1e-6);
 });
 
+const kickAt = (level) => (c) => (c.kicking && c.body.fuel > 0.01 ? true : c.effort < level);
+/** A steady run that misses these tables. */
+function missing(race, effort, skip) {
+  const contest = new Contest(race);
+  while (contest.finish === null) {
+    if (contest.station !== null && !skip.includes(contest.next) && contest.body.meters >= STATIONS[contest.next]) contest.grab();
+    contest.step(contest.effort < effort);
+  }
+  return contest;
+}
+
 test('each way of racing gets its own lesson, in plain words', () => {
   const said = [
-    [/^Empty at 1\d km\. You were at 9\d%/, playRace(flat, () => true)],
-    [/tables missed/, playRace(flat, careful(), { grab: null })],
-    [/still in the tank/, playRace(flat, steady(0.7))],
-    [/swung between|early and/, playRace(flat, (c) => (c.kicking ? true : Math.floor(c.body.meters / 3000) % 2 ? c.effort < 0.83 : c.effort < 0.67))],
-    [/That is how it is done/, playRace(flat, (c) => (c.kicking && c.body.fuel > 0.01 ? true : c.effort < 0.76))],
+    [/^Empty at 1\d km\. You were at 9\d% effort until then\. About 7\d% lasts all the way here\.$/, playRace(flat, () => true).contest],
+    [/tables/, playRace(flat, careful(), { grab: null }).contest],
+    [/still in the tank/, playRace(flat, steady(0.7)).contest],
+    [/swung between|early and/, playRace(flat, (c) => (c.kicking ? c.body.fuel > 0.01 : Math.floor(c.body.meters / 3000) % 2 ? c.effort < 0.82 : c.effort < 0.66)).contest],
+    [/That is how it is done/, playRace(flat, kickAt(0.75)).contest],
   ];
-  for (const [pattern, { contest }] of said) {
+  for (const [pattern, contest] of said) {
     const words = lesson(contest);
     assert.match(words, pattern);
-    assert.ok(words.length < 150);
+    assert.ok(words.length < 160, words);
   }
+});
+
+test('missed gels are named from the first one', () => {
+  assert.match(lesson(missing(desert, 0.74, [2])), /a table/);
+  assert.match(lesson(missing(desert, 0.74, [2, 5])), /2 tables/);
+});
+
+test('a run that hits the wall is never praised, even near the line', () => {
+  let late = 0;
+  for (const race of RACES) {
+    for (let effort = 0.72; effort < 0.8; effort += 0.005) {
+      for (const play of [steady(effort), kickAt(effort)]) {
+        const { contest } = playRace(race, play);
+        const words = lesson(contest);
+        if (contest.body.wall === null) continue;
+        assert.match(words, /^Empty/);
+        if (contest.course.length - contest.body.wall < 2000) late++;
+        const told = /You were at (\d+)% .*About (\d+)% lasts/.exec(words);
+        if (told) assert.ok(Number(told[1]) > Number(told[2]), words);
+      }
+    }
+  }
+  assert.ok(late > 5, 'some of these should run dry in the last 2 km');
 });
 
 test('what a gel is worth is checked against a race', () => {
@@ -82,13 +116,24 @@ test('bests survive a reload', () => {
   const box = shelf();
   const saved = recall(box);
   keep(saved, playRace(flat, steady(0.74)).contest);
-  saved.sound = false;
+  saved.music = saved.tilt = false;
   remember(saved, box);
   assert.deepEqual(recall(box), saved);
 });
 
+const fresh = { best: {}, taught: false, steered: false, music: true, effects: true, tilt: true };
+
+test('each switch is remembered, and a mute from before there were two still counts', () => {
+  for (const what of ['music', 'effects', 'tilt']) {
+    const box = shelf();
+    remember({ ...fresh, [what]: false }, box);
+    assert.deepEqual(recall(box), { ...fresh, [what]: false });
+    assert.equal(recall(shelf(JSON.stringify({ [what]: 'nonsense' })))[what], true);
+  }
+  assert.deepEqual(recall(shelf('{"sound":false}')), { ...fresh, music: false, effects: false });
+});
+
 test('broken or hostile saved data is ignored', () => {
-  const fresh = { best: {}, taught: false, sound: true };
   for (const text of ['', 'no', 'null', '[]', '7', '{"best":3}', '{"best":{"flat":{"time":-1,"place":1}}}', '{"best":{"flat":{"time":11000,"place":"<b>"}}}', '{"best":{"moon":{"time":11000,"place":1}}}']) {
     assert.deepEqual(recall(shelf(text)), fresh, text);
   }
@@ -96,6 +141,18 @@ test('broken or hostile saved data is ignored', () => {
   const closed = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
   assert.deepEqual(recall(closed), fresh);
   remember(fresh, closed);
+});
+
+test('a browser that will not even hand over its storage does not stop the game', () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('denied'); } });
+  try {
+    assert.deepEqual(recall(), fresh);
+    remember({ best: {} });
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before);
+    else delete globalThis.localStorage;
+  }
 });
 
 test('every road is one long line without jumps, kinks or cliffs', () => {

@@ -44,7 +44,7 @@ export const RACES = [
     id: 'coast',
     name: 'Headwind Coast',
     twist: 'Wind all the way',
-    text: 'Alone, the wind takes one step in eight. Behind someone, you barely feel it.',
+    text: 'Alone, the wind takes about one step in eleven. Behind someone, you barely feel it.',
     look: 'coast',
     wind: 1,
     course: {
@@ -90,6 +90,6 @@ export const RACES = [
       heights: [[0, 20], [0.08, 88], [0.17, 26], [0.3, 70], [0.42, 20], [0.55, 40], [0.63, 34], [0.74, 150], [0.8, 128], [0.88, 172], [1, 96]],
       path: [[0, 0.24], [0.14, 0.66], [0.32, 0.36], [0.5, 0.7], [0.68, 0.3], [0.84, 0.64], [1, 0.4]],
     },
-    field: minutes([201.5, 204, 207, 209.5, 212.5, 215.5, 219.5, 224.5, 229.5, 235.5, 241.5]),
+    field: minutes([196.6, 199.2, 202.5, 205.5, 208.5, 211.5, 215.5, 220.5, 225.5, 231.5, 237.5]),
   },
 ];

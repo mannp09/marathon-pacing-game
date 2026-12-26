@@ -4,7 +4,7 @@ import { ABSORB, carbBurn, carbShare, emptyEffort, GEL, holdable, MASS, STORE, t
 import { MEASURED } from '../src/content/measured.js';
 import { near } from './helpers.js';
 
-test('the carbohydrate share stays inside the measured spread', () => {
+test('the carbohydrate share stays within one standard error of the measured means', () => {
   for (const { effort, share, spread } of MEASURED) near(carbShare(effort), share, spread, `share at ${effort}`);
 });
 

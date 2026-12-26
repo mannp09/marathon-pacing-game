@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="styles/game.css">
 </head>
 <body data-mode="title">
-  <canvas id="view" role="application" tabindex="0" aria-label="The race. Hold Space to push and let go to ease. Press G or Enter to take a gel at a table. P pauses."></canvas>
+  <canvas id="view" role="application" tabindex="-1" aria-label="The race. Hold Space to push and let go to ease. Left and right arrows steer. Press G or Enter to take a gel at a table. P pauses."></canvas>
   <div class="shade" aria-hidden="true"></div>
   <div class="tags" id="tags" aria-hidden="true"></div>
 
@@ -30,6 +30,11 @@
       <button class="cta" id="start" type="button">Play</button>
       <button class="glass" id="title-races" type="button">Races</button>
       <a class="glass" href="lab.html">Plan Lab</a>
+    </div>
+    <p class="why" id="why-tilt" hidden>Tilt your phone to steer. It will ask about motion first.</p>
+    <div class="switches">
+      <button class="switch" type="button" data-switch="music"><i></i>Music</button>
+      <button class="switch" type="button" data-switch="effects"><i></i>Sound Effects</button>
     </div>
     <p class="credit">Made by <a href="https://mannp.com">Mann Patel</a>. <a href="https://github.com/mannp09/marathon-pacing-game">Source on GitHub</a></p>
   </main>
@@ -44,7 +49,7 @@
       <div><dt>Pace</dt><dd><span id="pace"></span><small>/km</small></dd></div>
     </dl>
     <div class="tools">
-      <button class="round" id="sound" type="button" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9.500a4 4 0 0 1 0 5M18 7a7.500 7.500 0 0 1 0 10"/><path class="muted" d="M16 10l4.500 4.500M20.500 10L16 14.500"/></svg></button>
+      <button class="round" id="sound" type="button" aria-label="All sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9.500a4 4 0 0 1 0 5M18 7a7.500 7.500 0 0 1 0 10"/><path class="muted" d="M16 10l4.500 4.500M20.500 10L16 14.500"/></svg></button>
       <button class="round" id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button>
     </div>
     <canvas id="strip" role="img" aria-label="The course. Green shows how far your tank lasts at this effort."></canvas>
@@ -69,7 +74,7 @@
       </svg>
     </button>
     <button class="gel" id="gel" type="button" aria-label="Take a gel" hidden>
-      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="aim" cx="60" cy="60" r="34"/><circle id="closing" cx="60" cy="60" r="54"/><text x="60" y="61">Gel</text></svg>
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="aim" cx="60" cy="60" r="34"/><circle id="closing" cx="60" cy="60" r="54"/><path class="side" d="M50 76h18m-7-7 7 7-7 7"/><text x="60" y="55">Gel</text></svg>
     </button>
   </footer>
 
@@ -79,7 +84,8 @@
       <div><h2 id="result-title"></h2><p id="result-sub"></p></div>
       <p class="big" id="result-time"></p>
     </div>
-    <svg id="splits" role="img"></svg>
+    <p class="chart-title">Pace for every 5 km, in minutes per km</p>
+    <svg id="splits" role="img" aria-label="Pace for every 5 km"></svg>
     <p class="says" id="lesson"></p>
     <div class="buttons">
       <button class="cta" id="next" type="button">Next Race</button>
@@ -94,6 +100,11 @@
       <button class="cta" id="resume" type="button">Keep Running</button>
       <button class="glass" id="restart" type="button">Start Over</button>
       <button class="glass" id="quit" type="button">Quit</button>
+    </div>
+    <div class="switches">
+      <button class="switch" type="button" data-switch="music"><i></i>Music</button>
+      <button class="switch" type="button" data-switch="effects"><i></i>Sound Effects</button>
+      <button class="switch" id="tilt" type="button" data-switch="tilt" hidden><i></i>Tilt to Steer</button>
     </div>
   </section>
 

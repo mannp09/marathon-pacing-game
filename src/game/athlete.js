@@ -3,6 +3,8 @@
 // empty store halves what is left.
 
 import { FLAT_COST } from '../core/cost.js';
+import { PACE } from './clock.js';
+import { burnOf, COOLED, dragOf, warming } from './weather.js';
 import { ABSORB, carbBurn, carbShare, emptyEffort, GEL, STORE, topPower } from '../core/fuel.js';
 
 export class Athlete {
@@ -51,14 +53,16 @@ export class Athlete {
 }
 
 /**
- * How far the tank lasts if this effort is held, counting the gels still to come.
+ * How far the tank lasts if this effort is held, counting the gels still to come,
+ * the wind ahead, and the heat as it builds and is cooled at each table.
+ * @param {{race: object, heat: number, shelter: number}} air  how hot you are, and how much of the wind others take
  * @param {number[]} stations  meters of the aid stations ahead
  * @returns meters from the start, at most the length of the course
  */
-export function reachOf(athlete, course, effort, { drag, heat }, stations) {
+export function reachOf(athlete, course, effort, { race, heat, shelter }, stations) {
   if (athlete.wall !== null) return athlete.wall;
   let { store, gut, meters } = athlete;
-  const share = carbShare(effort) * heat;
+  const share = carbShare(effort);
   let next = 0;
   while (meters < course.length) {
     const k = Math.min(course.factors.length - 1, Math.floor(meters / course.step + 1e-9));
@@ -66,12 +70,16 @@ export function reachOf(athlete, course, effort, { drag, heat }, stations) {
     if (long <= 1e-6) break;
     while (next < stations.length && stations[next] <= meters) {
       gut += GEL;
+      heat = Math.max(0, heat - COOLED);
       next++;
     }
-    const energy = FLAT_COST * course.factors[k] * drag * long;
-    const absorbed = Math.min(gut, (ABSORB * energy) / (effort * athlete.power));
+    const at = meters / course.length;
+    const energy = FLAT_COST * course.factors[k] * dragOf(race, at, shelter) * long;
+    const seconds = energy / (effort * athlete.power);
+    const absorbed = Math.min(gut, ABSORB * seconds);
+    heat = Math.min(1, heat + (warming(race, at, effort) * seconds) / PACE);
     gut -= absorbed;
-    const after = Math.min(STORE, store - energy * share + absorbed);
+    const after = Math.min(STORE, store - energy * share * burnOf(heat) + absorbed);
     if (after <= 0) return meters + long * (store / (store - after));
     store = after;
     meters += long;

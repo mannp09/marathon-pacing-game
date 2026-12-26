@@ -32,15 +32,16 @@ export function rivalRun(course, rival, finish, stations, road) {
   let low = 25;
   let high = 95;
   let best;
+  let vo2max;
   for (let n = 0; n < 26; n++) {
-    const vo2max = (low + high) / 2;
+    vo2max = (low + high) / 2;
     best = times(course, vo2max, rival, stations, road);
     if (best.clock[STEPS] > finish) low = vo2max;
     else high = vo2max;
   }
   // Nudge the clock so the last thousandth is exact.
   const scale = finish / best.clock[STEPS];
-  return { ...rival, finish, times: best.clock.map((t) => t * scale), wall: best.wall };
+  return { ...rival, finish, times: best.clock.map((t) => t * scale), wall: best.wall, vo2max };
 }
 
 /** Meters covered on this clock. */

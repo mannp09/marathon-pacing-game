@@ -13,25 +13,28 @@ function clean(run) {
   return { time: run.time, place: run.place, ghost };
 }
 
-export function recall(store = globalThis.localStorage) {
-  const saved = { best: {}, taught: false, sound: true };
+/** @param store  where to look. Even asking for the browser's own storage can throw. */
+export function recall(store) {
+  const saved = { best: {}, taught: false, steered: false, music: true, effects: true, tilt: true };
   try {
-    const found = JSON.parse(store.getItem(KEY)) ?? {};
+    const found = JSON.parse((store ?? globalThis.localStorage).getItem(KEY)) ?? {};
     for (const { id } of RACES) {
       const run = clean(found.best?.[id]);
       if (run) saved.best[id] = run;
     }
     saved.taught = found.taught === true;
-    saved.sound = found.sound !== false;
+    saved.steered = found.steered === true;
+    for (const what of ['music', 'effects']) saved[what] = found[what] !== false && found.sound !== false; // `sound` was one switch once
+    saved.tilt = found.tilt !== false;
   } catch {
     // Nothing saved, or not allowed to look.
   }
   return saved;
 }
 
-export function remember(saved, store = globalThis.localStorage) {
+export function remember(saved, store) {
   try {
-    store.setItem(KEY, JSON.stringify(saved));
+    (store ?? globalThis.localStorage).setItem(KEY, JSON.stringify(saved));
   } catch {
     // Private windows may refuse. The game works without it.
   }

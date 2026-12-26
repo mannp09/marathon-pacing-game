@@ -6,14 +6,13 @@ import { RoomEnvironment } from '../../vendor/three/RoomEnvironment.js';
 import { RIVALS } from '../content/races.js';
 import { HAIRS, KITS, SKINS } from '../content/looks.js';
 import { LONG, makeTrack, spot } from '../game/track.js';
-import { Confetti, Wind } from './effects.js';
+import { alongOf } from '../game/lanes.js';
+import { SIDES, STATIONS } from '../game/rules.js';
+import { Confetti, Cup, Pocket, Wind } from './effects.js';
 import { Bibs, Runners } from './runners.js';
 import { HALF, Scenery } from './scenery.js';
 
 const YOU = 0;
-const LANES = [0.4, -1.3, 1.9, -0.4, 1, -2.1, 0.2, -1, 1.5, -1.7, 2.3];
-// Where each rival stands on the line, in units ahead of you.
-const GRID = [1.5, 0.2, 2.7, 1.3, 2.4, 0.3, 2.9, 1.5, 3.9, 0, 1.2];
 const ease = (now, to, rate, dt) => now + (to - now) * (1 - Math.exp(-rate * dt));
 const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
@@ -56,13 +55,14 @@ export class View {
     this.ghost.group.visible = false;
     this.wind = new Wind();
     this.confetti = new Confetti();
-    this.scene.add(this.runners.group, this.bibs.mesh, this.ghost.group, this.wind.mesh, this.confetti.mesh);
+    this.pocket = new Pocket();
+    this.cup = new Cup();
+    this.scene.add(this.runners.group, this.bibs.mesh, this.ghost.group, this.wind.mesh, this.confetti.mesh, this.pocket.mesh, this.cup.mesh);
 
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1200);
     this.eye = new THREE.Vector3();
     this.goal = new THREE.Vector3();
     this.phases = Array.from({ length: count }, (_, k) => k * 1.7);
-    this.lanes = [0.6, ...LANES];
     this.speeds = new Array(count).fill(10);
     this.shake = 0;
     document.fonts.load('800 100px Manrope').then(() => this.bibs.write(['YOU', ...RIVALS.map(({ bib }) => String(bib))]), () => {});
@@ -97,11 +97,17 @@ export class View {
   /** Back to the line, with the camera already in place. */
   start() {
     this.jump = true;
+    this.side = 0;
+    this.cup.clear();
     this.confetti.clear();
-    this.lanes = [0.6, ...LANES];
     this.last = null;
     this.over = 0;
     for (const { table, carpet } of this.scenery.tables) table.visible = carpet.visible = true;
+  }
+
+  /** Whether the window has changed since the last picture. */
+  get outgrown() {
+    return this.canvas.clientWidth !== this.width || this.canvas.clientHeight !== this.height;
   }
 
   resize() {
@@ -119,9 +125,15 @@ export class View {
     if (!this.calm) this.confetti.burst(spot(this.track, LONG + 4));
   }
 
-  /** The carpet at a station fades once it has been used. */
-  use(station) {
+  /** A cup comes over from the table, and its carpet goes. */
+  take(station) {
     this.scenery.tables[station].carpet.visible = false;
+    this.cup.send(spot(this.track, STATIONS[station] * this.track.scale, SIDES[station] * 3.9));
+  }
+
+  /** How thick the crowd is at this distance, from 0 to 1. */
+  crowdAt(meters) {
+    return Math.min(1, this.scenery.crowd?.[Math.round(meters * this.track.scale)] ?? 0) ** 0.8;
   }
 
   /**
@@ -138,8 +150,10 @@ export class View {
 
     // Nobody stops dead on the line.
     const past = now.done ? 7 * (1 - Math.exp(-this.over * 0.9)) : 0;
-    const along = [now.you * scale + past, ...now.rivals.map((m, k) => Math.min(m * scale, LONG + 9 + k * 1.1) + GRID[k] * Math.max(0, 1 - m / 1200))];
-    this.#steer(along, now, dt);
+    const along = [now.you * scale + past, ...now.rivals.map((m, k) => Math.min(alongOf(k, m, track.length), LONG + 9 + k * 1.1))];
+    this.lanes = [now.lane, ...now.lanes];
+    // Shoulders lead into a turn, and the body leans after them.
+    this.lean = this.calm ? 0 : ease(this.lean ?? 0, THREE.MathUtils.clamp(now.drift, -3, 3), 9, dt);
 
     const at = {};
     along.forEach((s, who) => {
@@ -153,8 +167,8 @@ export class View {
       spot(track, s, this.lanes[who], at);
       const joy = mine && now.done && now.medal ? THREE.MathUtils.smoothstep(this.over, 0, 0.5) : 0;
       const tired = mine ? (now.done && !now.medal ? THREE.MathUtils.smoothstep(this.over, 0.6, 2) * 1.5 : now.walled ? 1 : THREE.MathUtils.smoothstep(0.16 - now.fuel, 0, 0.16) * 0.55) : Number(dry);
-      const hidden = shot === 'chase' && !mine && this.#inTheWay(s - along[YOU], this.lanes[who] - this.lanes[YOU] * 0.62);
-      runners.place(who, at, { phase: this.phases[who], life: dry ? 0.55 : 0.62 + Math.min(0.45, speed / 30), tired, joy, still, turn: mine ? this.lean ?? 0 : 0 }, hidden ? 0 : 1);
+      const hidden = shot === 'chase' && !mine && this.#inTheWay(s - along[YOU], this.lanes[who] - this.side);
+      runners.place(who, at, { phase: this.phases[who], life: dry ? 0.55 : 0.62 + Math.min(0.45, speed / 30), tired, joy, still, turn: mine ? this.lean * -0.075 : 0, roll: mine ? this.lean * -0.05 : 0 }, hidden ? 0 : 1);
       this.bibs.mesh.setMatrixAt(who, runners.back(new THREE.Matrix4()));
     });
     runners.commit();
@@ -163,7 +177,7 @@ export class View {
 
     this.ghost.group.visible = now.ghost !== null && shot === 'chase' && Math.abs(now.ghost - now.you) > 12;
     if (this.ghost.group.visible) {
-      spot(track, Math.min(now.ghost * scale, LONG + 6), 0.2, at);
+      spot(track, Math.min(now.ghost * scale, LONG + 6), 0, at);
       this.ghost.place(0, at, { phase: this.phases[YOU] + 1, life: 0.95, tired: 0, joy: 0, still: 0 });
       this.ghost.commit();
     }
@@ -171,6 +185,8 @@ export class View {
     const here = spot(track, along[YOU], this.lanes[YOU], {});
     this.#camera(here, along[YOU], now, dt, shot);
     this.wind.update(here, now.wind, this.calm ? 0 : dt);
+    this.pocket.update(track, along, this.lanes, shot === 'chase' && !now.waiting ? now.tucked : null, now.behind, now.wind > 0, dt);
+    this.cup.update(here, dt);
     this.confetti.update(dt);
 
     this.sun.target.position.set(here.x, here.y, here.z);
@@ -185,38 +201,12 @@ export class View {
   /** A rival right between the lens and you is left out. */
   #inTheWay = (ahead, aside) => ahead < -2.8 && ahead > -8 && Math.abs(aside) < 1.1;
 
-  /** Sideways moves are only for show: tuck in, go round, reach for the table. */
-  #steer(along, now, dt) {
-    const mine = along[YOU];
-    const taken = (lane, reach) => along.some((s, k) => k > 0 && s - mine > -0.7 && s - mine < reach && Math.abs(this.lanes[k] - lane) < 0.72);
-    let want = this.wish ?? 0.6;
-    if (now.done) want = 0;
-    else if (now.table !== null) want = 2.35;
-    else if (now.behind !== null && along[now.behind + 1] - mine > 1.15) want = this.lanes[now.behind + 1];
-    else if (taken(this.lanes[YOU], 1.9)) {
-      const options = [-2.4, -1.5, -0.7, 0.1, 0.9, 1.7, 2.4].filter((lane) => !taken(lane, 2.4));
-      want = options.sort((a, b) => Math.abs(a - this.lanes[YOU]) - Math.abs(b - this.lanes[YOU]))[0] ?? want;
-    }
-    else if (Math.abs(want) > 1.2 && !taken(Math.sign(want) * 0.7, 2.4)) want = Math.sign(want) * 0.7; // back from the edge
-    this.wish = want;
-    const before = this.lanes[YOU];
-    this.lanes[YOU] = ease(before, want, 3.4, dt);
-    this.lean = ease(this.lean ?? 0, -(this.lanes[YOU] - before) / Math.max(dt, 1e-3) * 0.09, 8, dt);
-    for (let k = 1; k < along.length; k++) {
-      let home = LANES[k - 1];
-      const near = Math.abs(along[k] - mine) < 0.9 && Math.abs(home - this.lanes[YOU]) < 0.8;
-      if (near) home = this.lanes[YOU] + (home >= this.lanes[YOU] ? 0.85 : -0.85);
-      // Anyone just behind keeps out from between you and the camera.
-      const back = along[k] - mine;
-      if (back < -0.7 && back > -7 && Math.abs(home - this.lanes[YOU]) < 1.35) home = this.lanes[YOU] + (home > this.lanes[YOU] ? 1.5 : -1.5);
-      this.lanes[k] = ease(this.lanes[k], THREE.MathUtils.clamp(home, -HALF + 0.5, HALF - 0.5), 2.6, dt);
-    }
-  }
-
   #camera(here, along, now, dt, shot) {
     const { camera, track, calm } = this;
     const tall = camera.aspect < 0.8;
     const at = {};
+    // The camera drifts over after you, and never swings past.
+    this.side = this.jump ? 0 : ease(this.side, this.lanes[YOU] * (tall ? 0.86 : 0.66), 3.2, dt);
     let fov;
     let rate = 7;
     if (shot === 'watch') {
@@ -230,7 +220,7 @@ export class View {
       fov = tall ? 48 : 44;
       rate = 3;
     } else if (shot === 'finish') {
-      const turn = calm ? 0.5 : 0.5 + this.over * 0.09;
+      const turn = calm ? 0.5 : 0.5 + 0.7 * (1 - Math.exp(-this.over * 0.14));
       const far = tall ? 6.8 : 5.2;
       spot(track, along, 0, at);
       const way = at.angle + turn;
@@ -241,21 +231,22 @@ export class View {
     } else {
       const fast = Math.max(0, now.effort - 0.86);
       const back = (tall ? 6.3 : 5.5) - (now.walled ? 0.9 : 0) + fast * 3;
-      spot(track, along - back, this.lanes[YOU] * (tall ? 0.85 : 0.62), at);
+      spot(track, along - back, this.side, at);
       const slope = here.slope;
       this.goal.set(at.x, Math.max(at.y, here.y - 1) + (tall ? 3 : 2.45) + Math.max(0, -slope) * 3, at.z);
-      spot(track, along + 7, this.lanes[YOU] * (tall ? 0.7 : 0.35), at);
+      spot(track, along + 7, this.side * (tall ? 0.85 : 0.6), at);
       this.aim = [at.x, at.y + (tall ? 0.1 : 0.25), at.z];
       fov = (tall ? 62 : 52) + (calm ? 0 : fast * 40);
     }
     const pull = this.jump ? 1 : 1 - Math.exp(-rate * dt);
-    // Ride with the runner, then ease only what is left. That keeps a fast chase steady.
-    if (!this.jump && this.was && shot === this.shot) this.eye.add(new THREE.Vector3(here.x - this.was.x, here.y - this.was.y, here.z - this.was.z));
+    // Ride along the road with the runner, then ease only what is left. That keeps a fast chase steady.
+    const road = spot(track, along, 0, {});
+    if (!this.jump && this.was && shot === this.shot) this.eye.add(new THREE.Vector3(road.x - this.was.x, road.y - this.was.y, road.z - this.was.z));
     this.eye.lerp(this.goal, pull);
     this.look ??= new THREE.Vector3(...this.aim);
-    if (!this.jump && this.was && shot === this.shot) this.look.add(new THREE.Vector3(here.x - this.was.x, here.y - this.was.y, here.z - this.was.z));
+    if (!this.jump && this.was && shot === this.shot) this.look.add(new THREE.Vector3(road.x - this.was.x, road.y - this.was.y, road.z - this.was.z));
     this.look.lerp(new THREE.Vector3(...this.aim), pull);
-    this.was = { x: here.x, y: here.y, z: here.z };
+    this.was = road;
     this.shot = shot;
     this.jump = false;
 

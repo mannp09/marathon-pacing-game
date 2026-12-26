@@ -3,7 +3,7 @@
 
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { FANS, LOOKS } from '../content/looks.js';
-import { STATIONS } from '../game/contest.js';
+import { SIDES, STATIONS } from '../game/rules.js';
 import { LONG, spot } from '../game/track.js';
 import { dice, noise } from './random.js';
 import { fan, painted, SHAPES, tower } from './shapes.js';
@@ -167,6 +167,7 @@ export class Scenery {
           } else spots.push([along, side * (from + roll() ** 1.4 * (to - from)), roll()]);
         }
       }
+      if (kind === 'fan') this.#count(spots);
       const variants = kind === 'fan'
         ? FANS.map(fan)
         : [kind === 'tower' ? tower() : SHAPES[kind]()];
@@ -194,6 +195,12 @@ export class Scenery {
         this.group.add(mesh);
       });
     }
+  }
+
+  /** How many people stand near each unit of road, for the sound of them. */
+  #count(spots) {
+    this.crowd = new Float32Array(LONG + 1);
+    for (const [along] of spots) for (let s = Math.max(0, Math.round(along) - 6); s <= Math.min(LONG, along + 6); s++) this.crowd[s] += 1 / 26;
   }
 
   #stand(object, along, lane = 0, lift = 0) {
@@ -263,13 +270,14 @@ export class Scenery {
   #tables() {
     const { track } = this;
     const material = painted();
-    this.tables = STATIONS.map((meters) => {
+    this.tables = STATIONS.map((meters, k) => {
       const along = meters * track.scale;
       const table = new THREE.Mesh(SHAPES.table(), material);
       table.castShadow = true;
-      this.#stand(table, along, HALF + 0.75);
+      const side = SIDES[k];
+      this.#stand(table, along, side * (HALF + 0.75));
       const reach = 115 * track.scale;
-      const carpet = new THREE.Mesh(band(track, 0.9, HALF - 0.3, 0.02, along - reach, along + reach, 0.4), new THREE.MeshBasicMaterial({ color: '#30d158', transparent: true, opacity: 0.55, depthWrite: false }));
+      const carpet = new THREE.Mesh(band(track, side > 0 ? 0.9 : 0.3 - HALF, side > 0 ? HALF - 0.3 : -0.9, 0.02, along - reach, along + reach, 0.4), new THREE.MeshBasicMaterial({ color: '#30d158', transparent: true, opacity: 0.55, depthWrite: false }));
       this.group.add(carpet);
       return { table, carpet };
     });

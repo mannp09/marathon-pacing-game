@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up. It crosses open sea off the coast of nowhere. -->
+<gpx version="1.1" creator="negative-split tests" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Made Up</name>
+    <trkseg>
+      <trkpt lat="0.0000" lon="0.00000"><ele>19.4</ele></trkpt>
+      <trkpt lat="0.0010" lon="0.00007"><ele>21.0</ele></trkpt>
+      <trkpt lat="0.0020" lon="0.00013"><ele>21.1</ele></trkpt>
+      <trkpt lat="0.0030" lon="0.00020"><ele>24.4</ele></trkpt>
+      <trkpt lat="0.0040" lon="0.00026"><ele>26.0</ele></trkpt>
+      <trkpt lat="0.0050" lon="0.00032"><ele>30.6</ele></trkpt>
+      <trkpt lat="0.0060" lon="0.00037"><ele>33.2</ele></trkpt>
+      <trkpt lat="0.0070" lon="0.00042"><ele>38.5</ele></trkpt>
+      <trkpt lat="0.0080" lon="0.00047"><ele>41.5</ele></trkpt>
+      <trkpt lat="0.0090" lon="0.00050"><ele>46.8</ele></trkpt>
+      <trkpt lat="0.0100" lon="0.00054"><ele>49.4</ele></trkpt>
+      <trkpt lat="0.0110" lon="0.00056"><ele>54.0</ele></trkpt>
+      <trkpt lat="0.0120" lon="0.00058"><ele>55.6</ele></trkpt>
+      <trkpt lat="0.0130" lon="0.00060"><ele>58.9</ele></trkpt>
+      <trkpt lat="0.0140" lon="0.00060"><ele>59.0</ele></trkpt>
+      <trkpt lat="0.0150" lon="0.00060"><ele>60.6</ele></trkpt>
+      <trkpt lat="0.0160" lon="0.00059"><ele>59.0</ele></trkpt>
+      <trkpt lat="0.0170" lon="0.00057"><ele>58.9</ele></trkpt>
+      <trkpt lat="0.0180" lon="0.00055"><ele>55.6</ele></trkpt>
+      <trkpt lat="0.0190" lon="0.00051"><ele>54.0</ele></trkpt>
+      <trkpt lat="0.0200" lon="0.00048"><ele>49.4</ele></trkpt>
+      <trkpt lat="0.0210" lon="0.00043"><ele>46.8</ele></trkpt>
+      <trkpt lat="0.0220" lon="0.00039"><ele>41.5</ele></trkpt>
+      <trkpt lat="0.0230" lon="0.00033"><ele>38.5</ele></trkpt>
+      <trkpt lat="0.0240" lon="0.00027"><ele>33.2</ele></trkpt>
+      <trkpt lat="0.0250" lon="0.00021"><ele>30.6</ele></trkpt>
+      <trkpt lat="0.0260" lon="0.00015"><ele>26.0</ele></trkpt>
+      <trkpt lat="0.0270" lon="0.00008"><ele>24.4</ele></trkpt>
+      <trkpt lat="0.0280" lon="0.00002"><ele>21.1</ele></trkpt>
+      <trkpt lat="0.0290" lon="-0.00005"><ele>21.0</ele></trkpt>
+      <trkpt lat="0.0300" lon="-0.00011"><ele>19.4</ele></trkpt>
+      <trkpt lat="0.0310" lon="-0.00018"><ele>21.0</ele></trkpt>
+      <trkpt lat="0.0320" lon="-0.00024"><ele>21.1</ele></trkpt>
+      <trkpt lat="0.0330" lon="-0.00030"><ele>24.4</ele></trkpt>
+      <trkpt lat="0.0340" lon="-0.00036"><ele>26.0</ele></trkpt>
+      <trkpt lat="0.0350" lon="-0.00041"><ele>30.6</ele></trkpt>
+      <trkpt lat="0.0360" lon="-0.00045"><ele>33.2</ele></trkpt>
+      <trkpt lat="0.0370" lon="-0.00049"><ele>38.5</ele></trkpt>
+      <trkpt lat="0.0380" lon="-0.00053"><ele>41.5</ele></trkpt>
+      <trkpt lat="0.0390" lon="-0.00056"><ele>46.8</ele></trkpt>
+      <trkpt lat="0.0400" lon="-0.00058"><ele>49.4</ele></trkpt>
+      <trkpt lat="0.0410" lon="-0.00059"><ele>54.0</ele></trkpt>
+      <trkpt lat="0.0420" lon="-0.00060"><ele>55.6</ele></trkpt>
+      <trkpt lat="0.0430" lon="-0.00060"><ele>58.9</ele></trkpt>
+      <trkpt lat="0.0440" lon="-0.00059"><ele>59.0</ele></trkpt>
+      <trkpt lat="0.0450" lon="-0.00058"><ele>60.6</ele></trkpt>
+      <trkpt lat="0.0460" lon="-0.00055"><ele>59.0</ele></trkpt>
+      <trkpt lat="0.0470" lon="-0.00052"><ele>58.9</ele></trkpt>
+      <trkpt lat="0.0480" lon="-0.00049"><ele>55.6</ele></trkpt>
+      <trkpt lat="0.0490" lon="-0.00045"><ele>54.0</ele></trkpt>
+      <trkpt lat="0.0500" lon="-0.00040"><ele>49.4</ele></trkpt>
+      <trkpt lat="0.0510" lon="-0.00035"><ele>46.8</ele></trkpt>
+      <trkpt lat="0.0520" lon="-0.00029"><ele>41.5</ele></trkpt>
+      <trkpt lat="0.0530" lon="-0.00023"><ele>38.5</ele></trkpt>
+      <trkpt lat="0.0540" lon="-0.00017"><ele>33.2</ele></trkpt>
+      <trkpt lat="0.0550" lon="-0.00010"><ele>30.6</ele></trkpt>
+      <trkpt lat="0.0560" lon="-0.00004"><ele>26.0</ele></trkpt>
+      <trkpt lat="0.0570" lon="0.00003"><ele>24.4</ele></trkpt>
+      <trkpt lat="0.0580" lon="0.00010"><ele>21.1</ele></trkpt>
+      <trkpt lat="0.0590" lon="0.00016"><ele>21.0</ele></trkpt>
+      <trkpt lat="0.0600" lon="0.00022"><ele>19.4</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

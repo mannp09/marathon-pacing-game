@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Negative Split: A Marathon Pacing Lab</title>
+  <meta name="description" content="Draw a pacing plan, race it over a 3D course against three rivals, and see who runs out of fuel.">
+  <meta name="theme-color" content="#000000">
+  <meta property="og:title" content="Negative Split">
+  <meta property="og:description" content="Draw a pacing plan, race it over a 3D course, and see who runs out of fuel.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mannp09.github.io/negative-split/">
+  <meta property="og:image" content="https://mannp09.github.io/negative-split/preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/lab.css">
+  <link rel="stylesheet" href="styles/sections.css">
+  <link rel="stylesheet" href="styles/print.css" media="print">
+</head>
+<body>
+  <a class="skip" href="#curve">Skip to the pacing chart</a>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="wordmark" href="#top">Negative Split</a>
+      <nav aria-label="Sections">
+        <a href="#challenges">Challenges</a>
+        <a href="#splits">Splits</a>
+        <a href="#model">Model</a>
+        <a href="https://github.com/mannp09/negative-split">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="lab" id="lab" aria-labelledby="title">
+      <div class="scene" id="scene">
+        <div class="stage" id="stage-box">
+          <canvas id="stage" role="img" aria-label="A 3D course with up to four runners on it. The table and chart hold the same facts."></canvas>
+          <div class="tags" id="tags" aria-hidden="true"></div>
+          <p class="no-3d" id="no-3d" hidden>The 3D course needs WebGL, which this browser has turned off. Everything else on the page still works.</p>
+        </div>
+
+        <div class="over">
+          <div class="intro" id="intro">
+            <h1 id="title">Pace The Marathon</h1>
+            <p>One goal time, four ways to run it. Drag the white curve and see who runs out of fuel.</p>
+          </div>
+          <div class="quest-panel" id="quest" hidden>
+            <div>
+              <h2 id="quest-title"></h2>
+              <p id="quest-text"></p>
+              <p class="hint" id="quest-hint"></p>
+            </div>
+            <p class="status" id="quest-status" role="status"></p>
+            <div class="row">
+              <button class="cta" id="quest-next" type="button" hidden>Next Challenge</button>
+              <button class="pill" id="quest-again" type="button">Start Over</button>
+              <button class="pill" id="quest-leave" type="button">Leave</button>
+            </div>
+          </div>
+          <div class="standings" id="standings" role="group" aria-label="Runners"></div>
+          <div class="view">
+            <button class="pill" id="copy-link" type="button">Copy Link</button>
+            <button class="pill" id="whole" type="button" hidden>Whole Course</button>
+            <div class="seg" id="unit" role="group" aria-label="Units"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wide">
+        <div class="transport">
+          <button class="round primary" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M8 5.5v13l11-6.5z"/><path class="icon-pause" d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z"/></svg></button>
+          <output class="clock" id="clock" aria-label="Race clock">0:00</output>
+          <select id="speed" aria-label="Speed"></select>
+          <div class="goal" role="group" aria-label="Goal time">
+            <label for="goal">Goal</label>
+            <output id="goal-text" for="goal"></output>
+            <button class="round small" id="goal-down" type="button" aria-label="One minute faster">&minus;</button>
+            <input type="range" id="goal" step="1">
+            <button class="round small" id="goal-up" type="button" aria-label="One minute slower">+</button>
+          </div>
+          <div class="selects">
+            <select id="course" aria-label="Course"></select>
+            <select id="distance" aria-label="Distance"></select>
+            <select id="vo2max" aria-label="Fitness, as VO2max"></select>
+          </div>
+        </div>
+
+        <p class="verdict" id="verdict" role="status"></p>
+        <svg class="curve" id="curve" role="group" aria-label="Pace and fuel along the course"></svg>
+
+        <div class="plan-row">
+          <span class="row-label" aria-hidden="true">Your Plan</span>
+          <div class="seg" id="presets" role="group" aria-label="Set your plan to"></div>
+          <button class="pill switch" id="hills" type="button" aria-pressed="false"><i></i>Slow For Hills</button>
+          <div class="stepper" role="group" aria-label="Gels">
+            <button class="round small" id="gel-less" type="button" aria-label="One gel fewer">&minus;</button>
+            <output id="gel-count"></output>
+            <button class="round small" id="gel-more" type="button" aria-label="One gel more">+</button>
+          </div>
+          <div class="own">
+            <button class="pill" id="open-gpx" type="button">Open A GPX File</button>
+            <input type="file" id="gpx" accept=".gpx,application/gpx+xml" aria-label="GPX file" hidden>
+            <p id="gpx-note" role="status">Read in this page. Never uploaded.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="challenges" aria-labelledby="challenges-title">
+      <div class="wide">
+        <h2 id="challenges-title">Five Challenges</h2>
+        <p class="lede">Each one takes a minute and teaches one idea.</p>
+        <ol class="quests" id="quests"></ol>
+      </div>
+    </section>
+
+    <section class="page" id="splits" aria-labelledby="splits-title">
+      <div class="wide">
+        <div class="head-row">
+          <h2 id="splits-title">Every Split</h2>
+          <div class="seg" id="splits-of" role="group" aria-label="Whose splits"></div>
+        </div>
+        <div class="ledger">
+          <div class="card table-card" tabindex="0" role="region" aria-label="Splits table">
+            <table id="splits-table"></table>
+          </div>
+          <aside class="card band-card" aria-labelledby="band-title">
+            <h3 id="band-title">Your Pace Band</h3>
+            <p class="band-name" id="band-name"></p>
+            <div class="band-scroll" tabindex="0" role="region" aria-label="Pace band"><table id="band"></table></div>
+            <div class="row">
+              <button class="cta" id="print" type="button">Print</button>
+              <button class="pill" id="copy-band" type="button">Copy As Text</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="model" aria-labelledby="model-title">
+      <div class="wide">
+        <h2 id="model-title">What The Model Knows</h2>
+        <p class="lede">It is a teaching model of one made-up 70 kg runner. It is not training or medical advice.</p>
+        <div class="ideas">
+          <article class="card">
+            <h3>Slopes Cost Energy</h3>
+            <p>Uphill costs more than downhill gives back. The curve is Minetti and colleagues (2002), measured on a treadmill.</p>
+            <svg class="plot" id="slope-chart"></svg>
+            <input type="range" id="slope" min="-15" max="15" step="1" value="4" aria-label="Slope in percent">
+            <p class="says" id="slope-says"></p>
+          </article>
+          <article class="card">
+            <h3>Speed Burns Carbohydrate</h3>
+            <p>The harder the effort, the larger the share that comes from the small tank. Dots are measurements by van Loon and colleagues (2001).</p>
+            <svg class="plot" id="burn-chart"></svg>
+            <input type="range" id="burn" min="40" max="95" step="1" value="80" aria-label="Effort in percent of VO2max">
+            <p class="says" id="burn-says"></p>
+          </article>
+          <article class="card">
+            <h3>The Tank Is Small</h3>
+            <p>Every runner starts with 1,600 kcal of glycogen, a typical trained figure from Rapoport (2010).</p>
+            <dl class="facts">
+              <div><dt>One gel</dt><dd>25 g</dd></div>
+              <div><dt>Absorbed at most</dt><dd>60 g an hour</dd></div>
+              <div><dt>When empty</dt><dd>Half effort</dd></div>
+            </dl>
+            <h3 class="next">What It Leaves Out</h3>
+            <p>Heat, wind, sore legs, training, nerves and bad stomachs. Real walls are messier, and long downhills hurt more than this model thinks.</p>
+          </article>
+        </div>
+        <p class="note">Sources: <a href="https://doi.org/10.1152/japplphysiol.01177.2001">Minetti 2002</a>, <a href="https://doi.org/10.1111/j.1469-7793.2001.00295.x">van Loon 2001</a>, <a href="https://doi.org/10.1371/journal.pcbi.1000960">Rapoport 2010</a>. The formulas are in the <a href="https://github.com/mannp09/negative-split#how-it-works">README</a>. All courses here are made up, and the 3D view draws hills much taller than life.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wide">
+      <p>Made by <a href="https://mannp.com">Mann Patel</a></p>
+      <p><a href="https://github.com/mannp09/negative-split">Source on GitHub</a></p>
+    </div>
+  </footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

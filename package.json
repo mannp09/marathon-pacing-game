@@ -1,0 +1,13 @@
+{
+  "name": "negative-split",
+  "version": "1.0.0",
+  "description": "A marathon pacing lab. Draw a plan, race it over a 3D course, and see who runs out of fuel.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Mann Patel (https://mannp.com)",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "start": "npx --yes serve ."
+  }
+}

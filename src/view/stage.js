@@ -17,8 +17,9 @@ const SMALLEST = 34; // pixels; far away, runners are drawn larger than life to 
 
 export class Stage {
   /** @param {{canvas: HTMLCanvasElement, tags: HTMLElement, calm: boolean, onPick: (id: string) => void, onTurn: () => void}} options */
-  constructor({ canvas, tags, calm, onPick, onTurn }) {
+  constructor({ canvas, tags, over, calm, onPick, onTurn }) {
     this.canvas = canvas;
+    this.over = over; // the panels that lie on top
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -174,6 +175,14 @@ export class Stage {
       point.project(camera);
       return { id, x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height, on: Math.abs(point.x) < 1 && point.z < 1 };
     }).filter((h) => h.on);
-    this.labels.place(this.heads, width);
+    this.labels.place(this.heads, width, this.panels());
+  }
+
+  /** The boxes over the stage, in its own pixels. */
+  panels() {
+    const at = this.renderer.domElement.getBoundingClientRect();
+    return this.over.map((el) => el.getBoundingClientRect()).filter((box) => box.width).map((box) => ({
+      left: box.left - at.left, right: box.right - at.left, top: box.top - at.top, bottom: box.bottom - at.top,
+    }));
   }
 }

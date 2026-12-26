@@ -70,7 +70,7 @@
 }
 @media (max-width: 560px) {
   .table-card { height: 520px; }
-  .ledger th, .ledger td { padding: 0 9px; }
+  .ledger th, .ledger td { padding: 0 6px; }
   .meter .track, .table-card tr > :is(:nth-child(2), :nth-child(3)) { display: none; }
   .head-row .seg { width: 100%; }
   .head-row .seg button { flex: 1; padding: 0 4px; }

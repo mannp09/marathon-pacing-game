@@ -78,7 +78,7 @@ const quest = new Quest({
 
 function makeStage() {
   try {
-    return new Stage({ canvas: $('stage'), tags: $('tags'), calm, onPick: look, onTurn: () => showWayBack(true) });
+    return new Stage({ canvas: $('stage'), tags: $('tags'), over: [$('quest'), document.querySelector('.view')], calm, onPick: look, onTurn: () => showWayBack(true) });
   } catch {
     $('no-3d').hidden = false;
     $('stage').hidden = true;

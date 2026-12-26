@@ -18,8 +18,11 @@ export class Labels {
     }));
   }
 
-  /** @param {{id: string, x: number, y: number}[]} heads  pixels on the stage */
-  place(heads, width) {
+  /**
+   * @param {{id: string, x: number, y: number}[]} heads  pixels on the stage
+   * @param {{left: number, right: number, top: number, bottom: number}[]} panels  what lies over the stage
+   */
+  place(heads, width, panels = []) {
     const shown = new Set(heads.map((h) => h.id));
     for (const [id, { tag }] of this.tags) tag.hidden = !shown.has(id);
     const placed = [];
@@ -34,6 +37,9 @@ export class Labels {
         if (!apart && Math.abs(top - other.top) < ROW) top = other.top - ROW;
       }
       placed.push({ left, top, width: label.width });
+      // A name half under a panel reads worse than none.
+      const covered = panels.some((p) => left < p.right && left + label.width > p.left && top < p.bottom && top + 22 > p.top);
+      label.tag.style.visibility = covered ? 'hidden' : '';
       label.tag.style.transform = `translate(${left}px, ${top}px)`;
       label.stem.style.height = `${Math.max(0, y - top - 22)}px`;
       label.stem.style.left = `${Math.max(6, Math.min(label.width - 6, x - left))}px`;

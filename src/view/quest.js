@@ -78,6 +78,7 @@ export class Quest {
     $('quest-next').textContent = this.next() ? 'Next Challenge' : 'Free Play';
     this.#paint();
     $('quest-next').focus({ preventScroll: true });
+    $('quest').scrollIntoView({ block: 'nearest' }); // on a phone the plan is a screen below
   }
 
   #paint() {

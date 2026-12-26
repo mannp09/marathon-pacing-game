@@ -1,301 +1,407 @@
-// Wiring: the visitor's choices go into the model, and what comes out goes to
-// every view. No view talks to another.
+// The game: a clock that moves the race on, hands that hold or let go, and a view.
 
-import { COURSES, DISTANCES, madeUpCourse } from './content/courses.js';
-import { RUNNERS } from './content/runners.js';
-import { bandText } from './core/band.js';
-import { addGel, dropGel, moveGel } from './core/gels.js';
-import { FITNESS, MAX_GELS, readLink, RIVALS, writeLink } from './core/link.js';
-import { moveHandle, preset, PRESETS } from './core/plan.js';
-import { goalRange, snapshot, timeAt } from './core/race.js';
-import { goodGoal, keepInRange, OPENING, runAll } from './core/setup.js';
-import { clock, distance, goalClock, UNITS } from './core/units.js';
-import { verdict } from './core/verdict.js';
-import { Curve } from './view/curve.js';
-import { $, copy, fillSelect, segmented } from './view/dom.js';
-import { Ideas } from './view/ideas.js';
-import { openGpx } from './view/openGpx.js';
-import { Quest } from './view/quest.js';
-import { drawBand, drawSplits } from './view/splits.js';
-import { Stage } from './view/stage.js';
-import { Standings } from './view/standings.js';
+import { KITS } from './content/looks.js';
+import { RACES, RIVALS } from './content/races.js';
+import { Contest, medalFor, STATIONS, TICK } from './game/contest.js';
+import { metersAt } from './game/rivals.js';
+import { keep, recall, remember } from './game/saved.js';
+import { listRaces, showResult, titleOf } from './play/cards.js';
+import { Coach } from './play/coach.js';
+import { Hud, ordinal } from './play/hud.js';
+import { Sound } from './play/sound.js';
+import { View } from './play/view.js';
 
+const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const OWN = { id: 'own', name: 'Your Course' };
-const SPEEDS = [60, 300, 900]; // race seconds for each real one
-const ids = (list) => list.map((item) => item.id);
+const COUNT = ['3', '2', '1', 'Go'];
+const BEAT = 0.62; // seconds between the numbers
 
-// ---------------------------------------------------------------- state
+const saved = recall();
+const sound = new Sound(saved.sound);
+const hud = new Hud(KITS);
+const names = RIVALS.map((r) => r.name);
+const view = makeView();
 
-let setup = { ...OPENING, ...readLink(location.hash.slice(1), { courses: ids(COURSES), distances: ids(DISTANCES) }) };
-let own = null; // the course from the visitor's own file, kept in memory only
-let course;
-let range;
-let races;
-let now = 0; // seconds on the race clock
-let playing = false;
-let speed = 300;
-let follow = null;
-let splitsOf = 'you';
+let mode = 'title';
+let race = RACES.find(({ id }) => !(saved.best[id]?.place <= 3)) ?? RACES[0];
+let contest;
+let coach = null;
+let ghost = null; // the clock of your best run here
+let wait = 0; // seconds until the gun
+let counted = 0;
+let over = 0;
+let spare = 0; // real time not yet stepped
+let was = null; // where everybody was a step ago
+let ahead = []; // who was in front of you a moment ago
+let told = 0; // the last 5 km read out
+let quiet = 0; // seconds until the next small message
+let beat = 0;
+let foot = 0;
+let dead = 0; // rivals who have hit the wall
+const holds = new Set();
 
-const unit = () => UNITS[setup.unit];
-const locked = (what) => quest.current?.locks.includes(what) ?? false;
-const field = () => RUNNERS.filter(({ id }) => !setup.hidden.includes(id));
-const longest = () => Math.max(...field().map(({ id }) => races[id].finish));
-
-// ---------------------------------------------------------------- views
-
-const stage = makeStage();
-const curve = new Curve($('curve'), {
-  onHandle: (k, pace) => !locked('plan') && change({ plan: moveHandle(course, setup.plan, setup.goal, k, pace) }),
-  onGel: (k, to) => change({ gels: moveGel(setup.gels, k, to) }),
-  onDropGel: (k) => !locked('gels') && !locked('count') && change({ gels: dropGel(setup.gels, k) }),
-  onScrub: (at) => {
-    setPlaying(false);
-    now = at >= 1 ? longest() : timeAt(races.you, at * course.length);
-    showMoment();
-  },
-});
-const standings = new Standings($('standings'), {
-  onFollow: (id) => look(follow === id ? null : id),
-  onToggle(id) {
-    const hidden = setup.hidden.includes(id) ? setup.hidden.filter((h) => h !== id) : [...setup.hidden, id];
-    if (follow === id) look(null);
-    change({ hidden });
-  },
-});
-const ideas = new Ideas();
-const quest = new Quest({
-  onStart(challenge) {
-    look(null);
-    change({ ...challenge.setup, plan: { ...challenge.setup.plan, shape: [...challenge.setup.plan.shape] } });
-    now = 0;
-    setPlaying(!calm);
-    $('top').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
-  },
-  onLeave: () => change({}),
-});
-
-function makeStage() {
+function makeView() {
   try {
-    return new Stage({ canvas: $('stage'), tags: $('tags'), over: [$('quest'), document.querySelector('.view')], calm, onPick: look, onTurn: () => showWayBack(true) });
+    return new View($('view'), { calm });
   } catch {
     $('no-3d').hidden = false;
-    $('stage').hidden = true;
+    document.querySelector('.title-buttons').hidden = true;
     return null;
   }
 }
 
-function look(id) {
-  follow = id;
-  stage?.look(id);
-  showWayBack(id !== null);
-  showMoment();
+function setMode(to) {
+  mode = to;
+  document.body.dataset.mode = to;
 }
 
-/** Away from the first view, the title makes room and a button leads back. */
-function showWayBack(away) {
-  if (!stage) return;
-  $('whole').hidden = !away;
-  $('scene').classList.toggle('away', away);
+const where = () => ({ you: contest.body.meters, rivals: contest.rivals.map((r) => r.meters) });
+
+function line(next) {
+  contest = new Contest(next);
+  was = where();
+  spare = 0;
+  over = 0;
+  view.load(contest);
 }
 
-// ---------------------------------------------------------------- the model
+// ---------------------------------------------------------------- title
 
-/** Take a change to the setup, run the four races again and show the result. */
-function change(part) {
-  const before = setup;
-  setup = { ...setup, ...part };
-  const moved = !course || ['course', 'distance'].some((key) => part[key] !== undefined && part[key] !== before[key]) || part.course === 'own';
-  if (moved) {
-    course = setup.course === 'own' ? own : madeUpCourse(setup.course, setup.distance);
-    stage?.loadCourse(course, unit());
-    now = Math.min(now, before.goal);
-  } else if (setup.unit !== before.unit) stage?.setUnit(unit());
-  range = goalRange(course, setup.vo2max);
-  setup.goal = keepInRange(setup.goal, range);
-  races = runAll(course, setup);
-
-  stage?.setGels(setup.gels);
-  for (const [id, race] of Object.entries(races)) stage?.setRace(id, race);
-  showSetup();
-  showMoment();
-  scheduleSlow();
-  quest.check({ races, goal: setup.goal, unit: unit() });
+function showTitle() {
+  setMode('title');
+  document.body.classList.remove('walled', 'low', 'empty', 'kick', 'holding');
+  $('result').hidden = $('paused').hidden = true;
+  sound.rest();
+  attract();
 }
 
-/** Changes that alter what is possible also pick a goal worth pacing. */
-function changeScene(part) {
-  const next = { ...setup, ...part };
-  const place = next.course === 'own' ? own : madeUpCourse(next.course, next.distance);
-  change({ ...part, goal: goodGoal(place, next.vo2max, next.gels) });
+/** Behind the title, a race runs itself. */
+function attract() {
+  line(race);
+  for (let n = 0; n < 60 * 7; n++) auto();
+  was = where();
 }
 
-// The tables, the pace band and the address do not need to keep up with a drag.
-let slowTimer;
-function scheduleSlow() {
-  clearTimeout(slowTimer);
-  slowTimer = setTimeout(() => {
-    showSplits();
-    drawBand($('band'), $('band-name'), course, setup.plan, setup.goal, unit());
-    history.replaceState(null, '', setup.course === 'own' ? location.pathname : `#${writeLink(setup)}`);
-  }, 120);
+function auto() {
+  if (contest.station !== null && contest.body.meters > STATIONS[contest.next]) contest.grab();
+  contest.step(contest.effort < 0.745);
 }
 
-// ---------------------------------------------------------------- showing it
+// ---------------------------------------------------------------- race
 
-const pickUnit = segmented($('unit'), Object.values(UNITS).map(({ id, short }) => ({ id, name: short })), (id) => change({ unit: id }));
-const pickPreset = segmented($('presets'), Object.entries(PRESETS).map(([id, { name }]) => ({ id, name })), (id) => change({ plan: preset(id) }));
-const pickSplits = segmented($('splits-of'), RUNNERS, (id) => {
-  splitsOf = id;
-  showSplits();
-});
-fillSelect($('speed'), SPEEDS.map((s) => ({ id: s, name: `${s}x Speed` })));
-$('speed').value = speed;
-fillSelect($('course'), COURSES);
-fillSelect($('distance'), DISTANCES);
-fillSelect($('vo2max'), FITNESS.map((v) => ({ id: v, name: `VO2max ${v}` })));
-
-function showSplits() {
-  pickSplits(splitsOf);
-  drawSplits($('splits-table'), races[splitsOf], unit());
+function start(next = race) {
+  race = next;
+  setMode('race');
+  $('result').hidden = $('paused').hidden = true;
+  if ($('races').open) $('races').close();
+  line(race);
+  sound.wake();
+  sound.set(sound.on);
+  holds.clear();
+  ghost = saved.best[race.id]?.ghost ?? null;
+  coach = saved.taught ? null : new Coach();
+  wait = BEAT * 3 + 0.35;
+  counted = 0;
+  ahead = contest.rivals.map(() => true);
+  told = 0;
+  quiet = 0;
+  dead = 0;
+  hud.begin(contest, names);
+  hud.say(`${race.name}. ${race.text}`);
+  if (!coach) hud.hint(race.text);
+  $('view').focus({ preventScroll: true });
 }
 
-/** The preset a plan still matches exactly, if any. */
-const presetOf = ({ shape, hills }) => Object.keys(PRESETS).find((id) => PRESETS[id].hills === hills && PRESETS[id].shape.every((v, k) => Math.abs(v - shape[k]) < 0.002));
+function grab() {
+  if (mode !== 'race' || wait > 0) return;
+  const station = contest.station;
+  const how = contest.grab();
+  if (!how) return;
+  view.use(station);
+  if (how === 'clean') sound.clean();
+  else sound.fumbled();
+  hud.shout(how === 'clean' ? 'Clean Grab' : 'Fumbled', `minor ${how === 'clean' ? 'good' : ''}`);
+  hud.say(how === 'clean' ? 'Gel taken' : 'Gel taken, fumbled');
+  quiet = 1;
+  navigator.vibrate?.(how === 'clean' ? 18 : [12, 40, 12]);
+}
 
-function showSetup() {
-  const { goal, plan, gels, hidden } = setup;
-  const rivals = RIVALS.filter((id) => !hidden.includes(id)).map((id) => races[id]);
-  curve.render({
-    course, plan, gels, unit: unit(), base: races.you.base,
-    races: field().map(({ id }) => ({ id, race: races[id] })),
+function happened(event) {
+  if (event === 'missed') {
+    hud.shout('Missed the Table', 'minor bad');
+    hud.say('Missed the table');
+    quiet = 1.2;
+  } else if (event === 'wall') {
+    const close = contest.left < 1500;
+    hud.shout(close ? 'Tank Empty' : 'The Wall', `bad ${close ? 'minor' : ''}`);
+    hud.say('You hit the wall');
+    sound.wall();
+    if (!calm) view.shake = close ? 0.4 : 1;
+    navigator.vibrate?.([60, 40, 120]);
+    quiet = 2.5;
+  } else if (event === 'finish') finish();
+}
+
+function finish() {
+  const { place } = contest;
+  hud.shout('');
+  hud.hint('');
+  if (medalFor(place)) view.celebrate();
+  sound.finish(place);
+  holds.clear();
+}
+
+function results() {
+  const best = saved.best[race.id]?.time ?? null;
+  const kept = keep(saved, contest);
+  saved.taught = true;
+  remember(saved);
+  setMode('result');
+  document.body.classList.remove('walled', 'low', 'empty', 'kick', 'holding');
+  showResult(contest, kept, best);
+  hud.say(`${titleOf(contest.place)}.`);
+  $('result').focus({ preventScroll: true });
+}
+
+/** Small news: who you passed, who passed you, who is done for. */
+function news(dt) {
+  quiet -= dt;
+  const { meters } = contest.body;
+  contest.rivals.forEach((rival, k) => {
+    const lead = rival.meters - meters;
+    const flip = ahead[k] ? lead < -25 : lead > 25;
+    if (!flip) return;
+    ahead[k] = !ahead[k];
+    if (meters < 2500) return;
+    if (!ahead[k]) sound.pass();
+    if (quiet > 0) return;
+    hud.shout(ahead[k] ? `${names[k]} goes by` : `Passed ${names[k]}`, `minor ${ahead[k] ? 'bad' : 'good'}`);
+    quiet = 1.5;
   });
-  $('curve').classList.toggle('locked', locked('plan'));
-  $('curve').classList.toggle('locked-gels', locked('gels'));
-  $('verdict').textContent = verdict(races.you, rivals, goal, unit());
-
-  $('course').value = setup.course;
-  $('distance').value = setup.distance;
-  $('vo2max').value = setup.vo2max;
-  Object.assign($('goal'), { min: range.fastest / 60, max: range.slowest / 60 });
-  $('goal').value = goal / 60;
-  $('goal').style.setProperty('--fill', `${((goal - range.fastest) / (range.slowest - range.fastest)) * 100}%`);
-  $('goal').setAttribute('aria-valuetext', goalClock(goal));
-  $('goal-text').textContent = goalClock(goal);
-  $('hills').setAttribute('aria-pressed', plan.hills);
-  $('gel-count').textContent = gels.length === 1 ? '1 Gel' : `${gels.length} Gels`;
-  pickUnit(setup.unit);
-  pickPreset(presetOf(plan));
-
-  const guided = Boolean(quest.current);
-  $('lab').classList.toggle('guided', guided);
-  fitStage();
-  $('course').disabled = $('vo2max').disabled = $('open-gpx').disabled = guided;
-  $('distance').disabled = guided || setup.course === 'own';
-  $('goal').disabled = locked('goal');
-  $('goal-down').disabled = locked('goal') || goal <= range.fastest;
-  $('goal-up').disabled = locked('goal') || goal >= range.slowest;
-  $('hills').disabled = locked('hills');
-  for (const button of $('presets').children) button.disabled = locked('plan') || (locked('hills') && PRESETS[button.dataset.id].hills);
-  $('gel-more').disabled = locked('gels') || locked('count') || gels.length >= MAX_GELS;
-  $('gel-less').disabled = locked('gels') || locked('count') || !gels.length;
-  $('copy-link').hidden = setup.course === 'own'; // a link cannot carry a file that stays here
-  ideas.render({ vo2max: setup.vo2max, unit: unit(), flatPace: goal / course.length });
+  const dry = contest.rivals.filter((r) => r.dry);
+  if (dry.length > dead) {
+    const latest = dry.find((r) => r.meters > meters);
+    if (latest && quiet <= 0) {
+      hud.shout(`${latest.name} hit the wall`, 'minor');
+      quiet = 1.5;
+    }
+  }
+  dead = dry.length;
+  if (contest.kicking && !news.kicked) {
+    hud.shout('Empty the Tank', 'good');
+    quiet = 1.6;
+  }
+  news.kicked = contest.kicking;
+  const five = Math.floor(meters / 5000);
+  if (five > told) {
+    told = five;
+    hud.say(`${five * 5} kilometers. ${contest.place}${ordinal(contest.place)} place. ${Math.round(contest.body.fuel * 100)} percent fuel.`);
+  }
 }
 
-/** Everything that depends on the race clock. */
-function showMoment(dt = 0) {
-  if (!races) return;
-  now = Math.max(0, Math.min(now, longest()));
-  const moments = new Map(field().map(({ id }) => [id, snapshot(races[id], now)]));
-  const { you } = Object.fromEntries(moments);
-  $('clock').textContent = clock(now);
-  curve.setTime(you.meters / course.length, `${clock(now)}, ${distance(you.meters, unit())} ${unit().short}`);
-  standings.update(moments, races, unit(), follow);
-  stage?.draw([...moments].map(([id, moment]) => ({ id, now: moment, fraction: moment.meters / course.length })), dt, playing);
+function countDown(dt) {
+  wait -= dt;
+  const n = Math.min(COUNT.length, Math.floor((BEAT * 3 + 0.35 - wait - 0.35) / BEAT) + 1);
+  if (n <= counted) return;
+  counted = n;
+  hud.shout(COUNT[n - 1]);
+  if (n < COUNT.length) sound.ready();
+  else sound.go();
+  if (n === COUNT.length) hud.hint('');
 }
 
-function setPlaying(on) {
-  if (on && now >= longest()) now = 0;
-  playing = on;
-  $('play').classList.toggle('playing', on);
-  $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+function noises(dt) {
+  const step = Math.floor(view.phases[0] / Math.PI);
+  const walled = contest.body.wall !== null;
+  if (step !== foot && wait <= 0) sound.step(walled);
+  foot = step;
+  beat -= dt;
+  if (beat <= 0 && contest.finish === null && (walled || contest.body.fuel < 0.16)) {
+    sound.beat();
+    beat = walled ? 0.66 : 0.95;
+  }
+  const { meters } = contest.body;
+  const table = Math.min(...STATIONS.map((at) => Math.abs(at - meters)));
+  const near = Math.max(0, 1 - meters / 2500, 1 - contest.left / 2500, 1 - table / 900);
+  const town = race.look === 'city' || race.look === 'finale' ? 0.35 : 0.08;
+  sound.air(Math.max(town, near), windNow());
 }
 
-let last;
+const windNow = () => (race.wind ?? 0) * (1 - 0.8 * contest.shelter);
+
+// ---------------------------------------------------------------- the clock
+
 function frame(time) {
-  const dt = Math.min((time - (last ?? time)) / 1000, 0.1);
-  last = time;
-  if (playing) {
-    now += dt * speed;
-    if (now >= longest()) setPlaying(false);
-    showMoment(dt);
-  } else if (stage?.stale) showMoment(dt);
   requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (time - (frame.last ?? time)) / 1000);
+  frame.last = time;
+  if (document.hidden || mode === 'paused') return;
+  tune(dt);
+  if (mode === 'race' && wait > 0) countDown(dt);
+  if (wait <= 0 || mode === 'title') {
+    spare += dt;
+    while (spare >= TICK) {
+      spare -= TICK;
+      was = where();
+      if (mode === 'title') auto();
+      else for (const event of contest.step(holds.size > 0)) happened(event);
+    }
+  }
+  if (mode === 'title' && contest.finish !== null) attract();
+
+  const mix = spare / TICK;
+  const blend = (a, b) => a + (b - a) * mix;
+  const { body } = contest;
+  const you = blend(was.you, body.meters);
+  const shade = ghost && mode === 'race' ? metersAt(ghost, body.seconds + mix * TICK, contest.course.length) : null;
+  const done = contest.finish !== null;
+  const next = STATIONS[contest.next];
+  const reaching = next !== undefined && next - you < 420 && next - you > -120;
+  view.draw({
+    you,
+    rivals: contest.rivals.map((r, k) => blend(was.rivals[k], r.meters)),
+    ghost: shade,
+    dry: contest.rivals.map((r) => r.dry),
+    fuel: body.fuel,
+    effort: contest.effort,
+    walled: body.wall !== null,
+    waiting: mode === 'race' && wait > 0,
+    done,
+    medal: medalFor(contest.place) !== null,
+    wind: windNow(),
+    table: reaching ? contest.next : null,
+    behind: contest.behind ? contest.rivals.indexOf(contest.behind) : null,
+    closing: contest.effort - 0.6,
+  }, dt, mode === 'title' ? 'watch' : done ? 'finish' : 'chase');
+
+  if (mode !== 'race') return;
+  noises(dt);
+  if (!done) {
+    if (wait <= 0) news(dt);
+    if (coach) {
+      const words = coach.watch(contest, holds.size > 0, wait > 0 ? 0 : dt);
+      hud.hint(words);
+      if (coach.done) {
+        coach = null;
+        saved.taught = true;
+        remember(saved);
+      }
+    } else if (body.seconds > 260) hud.hint('');
+  }
+  hud.draw(contest, { ghost: shade, calm, holding: holds.size > 0, waiting: wait > 0 }, dt);
+  hud.name(done ? [] : view.heads(innerWidth < 720 ? 3 : 5), contest);
+  if (done) {
+    over += dt;
+    if (over > 2.6) results();
+  }
 }
 
-// ---------------------------------------------------------------- controls
+/** Fewer pixels when a machine cannot keep up. */
+function tune(dt) {
+  tune.slow = (tune.slow ?? 0) * 0.97 + (dt > 0.024 ? 0.03 : 0);
+  tune.wait = (tune.wait ?? 3) - dt;
+  if (tune.slow > 0.5 && tune.wait < 0 && view.limit > 1) {
+    view.limit = Math.max(1, view.limit - 0.5);
+    tune.wait = 3;
+    tune.slow = 0;
+  }
+}
 
-$('play').addEventListener('click', () => setPlaying(!playing));
-$('speed').addEventListener('change', (e) => (speed = Number(e.target.value)));
-$('whole').addEventListener('click', () => look(null));
-$('goal').addEventListener('input', (e) => change({ goal: e.target.value * 60 }));
-$('goal-down').addEventListener('click', () => change({ goal: setup.goal - 60 }));
-$('goal-up').addEventListener('click', () => change({ goal: setup.goal + 60 }));
-$('course').addEventListener('change', (e) => changeScene({ course: e.target.value }));
-$('distance').addEventListener('change', (e) => changeScene({ distance: e.target.value }));
-$('vo2max').addEventListener('change', (e) => changeScene({ vo2max: Number(e.target.value) }));
-$('hills').addEventListener('click', () => change({ plan: { ...setup.plan, hills: !setup.plan.hills } }));
-$('gel-more').addEventListener('click', () => change({ gels: addGel(setup.gels) }));
-$('gel-less').addEventListener('click', () => change({ gels: setup.gels.slice(0, -1) }));
+// ---------------------------------------------------------------- pausing
 
-$('open-gpx').addEventListener('click', () => $('gpx').click());
-$('gpx').addEventListener('change', async (e) => {
-  const [file] = e.target.files;
-  e.target.value = '';
-  if (!file) return;
-  const note = $('gpx-note');
-  try {
-    own = await openGpx(file);
-    fillSelect($('course'), [...COURSES, OWN]);
-    changeScene({ course: 'own' });
-    note.textContent = 'Read in this page. Never uploaded.';
-    note.className = '';
-  } catch (error) {
-    note.textContent = error.name === 'TrackError' ? error.message : 'That file could not be read.';
-    note.className = 'bad';
+function pause() {
+  if (mode !== 'race' || contest.finish !== null) return;
+  setMode('paused');
+  holds.clear();
+  sound.rest();
+  $('paused').hidden = false;
+  $('resume').focus({ preventScroll: true });
+}
+
+function resume() {
+  setMode('race');
+  $('paused').hidden = true;
+  sound.set(sound.on);
+  $('view').focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- hands
+
+/** One hand pushes. A second one, anywhere, reaches for the gel. */
+function press(id) {
+  if (mode !== 'race' || holds.has(id)) return;
+  if (holds.size > 0) grab();
+  else holds.add(id);
+}
+
+const passive = (target) => target instanceof Element && target.closest('button, a, dialog, .sheet') && !target.closest('#push');
+
+addEventListener('pointerdown', (event) => {
+  sound.wake();
+  if (event.button !== 0 || mode !== 'race' || passive(event.target)) return;
+  press(event.pointerId);
+});
+for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, (event) => holds.delete(event.pointerId));
+addEventListener('blur', () => holds.clear());
+addEventListener('contextmenu', (event) => mode === 'race' && event.preventDefault());
+addEventListener('touchmove', (event) => mode === 'race' && event.preventDefault(), { passive: false });
+
+const PUSH_KEYS = new Set(['Space', 'ArrowUp', 'KeyW']);
+addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || $('races').open) return;
+  if (event.code === 'KeyP' || event.code === 'Escape') {
+    if (mode === 'race') pause();
+    else if (mode === 'paused') resume();
+    return;
+  }
+  if (mode !== 'race') return;
+  if (event.target instanceof Element && event.target.closest('.tools, #give-up') && event.code !== 'ArrowUp') return;
+  if (PUSH_KEYS.has(event.code)) {
+    event.preventDefault();
+    if (!event.repeat) press(event.code);
+  } else if (event.code === 'KeyG' || event.code === 'Enter') {
+    event.preventDefault();
+    if (!event.repeat) grab();
+  }
+});
+addEventListener('keyup', (event) => holds.delete(event.code));
+
+$('gel').addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  grab();
+});
+$('gel').addEventListener('click', (event) => event.detail === 0 && grab());
+$('pause').addEventListener('click', pause);
+$('resume').addEventListener('click', resume);
+$('restart').addEventListener('click', () => start());
+$('give-up').addEventListener('click', () => start());
+$('quit').addEventListener('click', showTitle);
+$('start').addEventListener('click', () => start());
+$('again').addEventListener('click', () => start());
+$('next').addEventListener('click', () => start(RACES[(RACES.indexOf(race) + 1) % RACES.length]));
+$('sound').addEventListener('click', () => {
+  sound.set(!sound.on);
+  $('sound').setAttribute('aria-pressed', String(sound.on));
+  saved.sound = sound.on;
+  remember(saved);
+});
+$('sound').setAttribute('aria-pressed', String(sound.on));
+for (const id of ['title-races', 'result-races']) {
+  $(id).addEventListener('click', () => {
+    listRaces(saved, start);
+    $('races').showModal();
+  });
+}
+$('races-close').addEventListener('click', () => $('races').close());
+$('races').addEventListener('click', (event) => event.target === $('races') && $('races').close());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pause();
+    sound.rest();
   }
 });
 
-$('print').addEventListener('click', () => window.print());
-$('copy-band').addEventListener('click', (e) => copy(e.currentTarget, bandText(course, setup.plan, setup.goal, unit())));
-$('copy-link').addEventListener('click', (e) => copy(e.currentTarget, `${location.href.split('#')[0]}#${writeLink(setup)}`));
-
-document.addEventListener('keydown', (e) => {
-  if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.target.closest('button, select, input, a, [tabindex="0"]:not([role="slider"])')) return;
-  e.preventDefault();
-  setPlaying(!playing);
-});
-
-window.addEventListener('hashchange', () => {
-  const part = readLink(location.hash.slice(1), { courses: ids(COURSES), distances: ids(DISTANCES) });
-  if (!Object.keys(part).length) return;
-  if (quest.current) quest.leave();
-  change(part);
-});
-
-/** Tell the camera how many pixels of the stage are covered by words. */
-function fitStage() {
-  const guided = Boolean(quest.current);
-  const short = $('stage-box').clientHeight < 360;
-  const words = guided ? $('quest').offsetHeight + 26 : short ? 64 : 104;
-  if (matchMedia('(min-width: 861px)').matches) stage?.resize({ top: words, bottom: 76 });
-  else stage?.resize({ top: guided ? 14 : 66, bottom: 18 });
+if (view) {
+  showTitle();
+  requestAnimationFrame(frame);
 }
-new ResizeObserver(fitStage).observe($('stage-box'));
-
-change({});
-now = setup.goal * 0.3;
-setPlaying(!calm);
-requestAnimationFrame(frame);

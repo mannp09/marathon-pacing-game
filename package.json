@@ -1,7 +1,7 @@
 {
-  "name": "marathon-pace-visualizer",
+  "name": "marathon-pacing-game",
   "version": "1.0.0",
-  "description": "A marathon pacing lab. Draw a plan, race it over a 3D course, and see who runs out of fuel.",
+  "description": "Run a marathon in ninety seconds. Hold to push, let go to ease, and reach the line before the tank runs dry.",
   "type": "module",
   "private": true,
   "license": "MIT",

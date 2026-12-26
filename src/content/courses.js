@@ -44,17 +44,20 @@ const SHAPES = [
 
 export const COURSES = SHAPES.map(({ id, name }) => ({ id, name }));
 
-export function madeUpCourse(courseId, distanceId) {
-  const shape = SHAPES.find((s) => s.id === courseId);
-  const { meters } = DISTANCES.find((d) => d.id === distanceId);
+/** A course from heights at a few places along it, and the line it takes. */
+export function fromShape({ id, name, heights, path }, meters = DISTANCES[0].meters) {
   const scale = meters / DISTANCES[0].meters;
   const at = Array.from({ length: STEPS + 1 }, (_, k) => k / STEPS);
   return buildCourse({
-    id: courseId,
-    name: shape.name,
+    id,
+    name,
     length: meters,
-    elevation: at.map((t) => throughKnots(shape.heights, t) * scale),
+    elevation: at.map((t) => throughKnots(heights, t) * scale),
     // Bends are kept gentle where they could be mistaken for hills.
-    path: at.map((t) => ({ x: t * 3.4, y: throughKnots(shape.path, t) })),
+    path: at.map((t) => ({ x: t * 3.4, y: throughKnots(path, t) })),
   });
 }
+
+export const shapeOf = (id) => SHAPES.find((s) => s.id === id);
+
+export const madeUpCourse = (courseId, distanceId) => fromShape(shapeOf(courseId), DISTANCES.find((d) => d.id === distanceId).meters);

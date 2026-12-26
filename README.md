@@ -1,8 +1,8 @@
-# Negative Split
+# Marathon Pace Visualizer
 
 **A marathon pacing lab.** Draw a pacing plan, race it over a 3D course against three rivals, and see who runs out of fuel.
 
-### [Open Negative Split](https://mannp09.github.io/negative-split/)
+### [Open The Marathon Pace Visualizer](https://mannp09.github.io/marathon-pace-visualizer/)
 
 ![Four runners on a 3D course of rolling hills, above a pacing chart with draggable points and falling fuel lines](preview.png)
 
@@ -80,8 +80,8 @@ Plain JavaScript modules, SVG and [three.js](https://threejs.org), which is incl
 ## Run It
 
 ```sh
-git clone https://github.com/mannp09/negative-split.git
-cd negative-split
+git clone https://github.com/mannp09/marathon-pace-visualizer.git
+cd marathon-pace-visualizer
 npx serve .
 ```
 

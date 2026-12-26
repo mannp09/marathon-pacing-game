@@ -16,7 +16,7 @@
 .over button { pointer-events: auto; }
 .intro { max-width: 640px; transition: opacity 0.4s var(--ease); }
 .away .intro { opacity: 0; }
-h1 { font-size: clamp(32px, 3.7vw, 50px); }
+h1 { font-size: clamp(25px, 3vw, 40px); }
 .intro p { margin-top: 10px; max-width: 400px; font-size: 17px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
 
 .quest-panel { display: grid; grid-template-columns: 1fr 210px auto; align-items: center; gap: 8px 20px; margin-right: 226px; padding: 16px 18px 16px 22px; border-radius: 24px; background: rgb(28 28 30 / 0.82); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); }

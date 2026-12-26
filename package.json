@@ -1,5 +1,5 @@
 {
-  "name": "negative-split",
+  "name": "marathon-pace-visualizer",
   "version": "1.0.0",
   "description": "A marathon pacing lab. Draw a plan, race it over a 3D course, and see who runs out of fuel.",
   "type": "module",

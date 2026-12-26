@@ -59,3 +59,24 @@ test('files that cannot be used are refused with a reason', () => {
   refused(() => checkText('hello'), /not a GPX/);
   refused(() => checkText('x'.repeat(MAX_BYTES + 1)), /10 MB/);
 });
+
+const lay = (points) => courseFromTrack(points.map(([lat, lon, gap]) => ({ lat, lon, height: 5, ...(gap && { gap }) })));
+
+test('a track across the date line stays in one piece', () => {
+  const course = lay(Array.from({ length: 41 }, (_, k) => [-17, ((179.95 + k * 0.0025 + 180) % 360) - 180]));
+  const wide = course.path.map((p) => p.x);
+  assert.ok(Math.abs(Math.max(...wide) - Math.min(...wide) - course.length) < 50);
+});
+
+test('a pause in the recording adds no distance and no jump', () => {
+  const piece = (from) => Array.from({ length: 11 }, (_, k) => [40 + from + k * 0.001, -74, k === 0 && from > 0]);
+  const course = lay([...piece(0), ...piece(0.3)]);
+  assert.ok(Math.abs(course.length - 2 * 1112) < 10, String(course.length));
+  course.path.slice(1).forEach((p, k) => assert.ok(Math.hypot(p.x - course.path[k].x, p.y - course.path[k].y) < 50));
+});
+
+test('each recorded piece after the first is marked', () => {
+  const point = (parentNode) => ({ parentNode, getAttribute: () => '1', getElementsByTagNameNS: () => [] });
+  const doc = { getElementsByTagNameNS: (_, name) => (name === 'trkpt' ? [point('a'), point('a'), point('b')] : []) };
+  assert.deepEqual(readTrack(doc).map((p) => Boolean(p.gap)), [false, false, true]);
+});

@@ -14,6 +14,9 @@ const SMOOTH_METERS = 90; // GPS heights jitter by meters; hills are wider than 
 const EARTH = 6_371_000;
 const radians = (degrees) => (degrees * Math.PI) / 180;
 
+/** Degrees east from a to b, the short way, even across the date line. */
+const eastward = (a, b) => ((b - a + 540) % 360) - 180;
+
 /** Raised for anything wrong with a file, with a message fit for the page. */
 export class TrackError extends Error {
   name = 'TrackError';
@@ -26,19 +29,25 @@ export function checkText(text) {
   if (/<!(DOCTYPE|ENTITY)/i.test(text)) throw new TrackError('That is not a plain GPX file.');
 }
 
-/** Read the points out of a parsed document: { lat, lon, height } with height null when missing. */
+/**
+ * Read the points out of a parsed document: { lat, lon, height } with height null when
+ * missing, and gap: true on the first point after the recording was paused.
+ */
 export function readTrack(doc) {
   const all = (name) => Array.from(doc.getElementsByTagNameNS('*', name));
   const nodes = all('trkpt').length ? all('trkpt') : all('rtept');
   if (!nodes.length) throw new TrackError('No track was found in that file.');
   if (nodes.length > MAX_POINTS) throw new TrackError('That track has too many points.');
   const points = [];
+  let segment = null;
   for (const node of nodes) {
     const lat = number(node.getAttribute('lat'));
     const lon = number(node.getAttribute('lon'));
     if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
     const height = number(node.getElementsByTagNameNS('*', 'ele')[0]?.textContent);
     points.push({ lat, lon, height: height !== null && height > -500 && height < 9000 ? height : null });
+    if (segment && node.parentNode !== segment) points.at(-1).gap = true;
+    segment = node.parentNode;
   }
   return points;
 }
@@ -51,12 +60,12 @@ function number(text) {
 
 function metersBetween(a, b) {
   const dLat = radians(b.lat - a.lat);
-  const dLon = radians(b.lon - a.lon);
+  const dLon = radians(eastward(a.lon, b.lon));
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Resample a track into an even course with calm heights. */
+/** Resample a track into an even course with calm heights. Pieces with a pause between them are joined end to end. */
 export function courseFromTrack(points) {
   const known = points.filter((p) => p.height !== null);
   if (points.length < 2) throw new TrackError('That track is too short.');
@@ -68,17 +77,21 @@ export function courseFromTrack(points) {
   let run = 0;
   let height = known[0].height;
   let last = first;
+  let shift = { x: 0, y: 0 };
   for (const p of points) {
+    const x = radians(eastward(first.lon, p.lon)) * EARTH * flatten;
+    const y = radians(p.lat - first.lat) * EARTH;
+    if (p.gap && line.length) {
+      const end = line.at(-1);
+      shift = { x: end.x - x, y: end.y - y };
+      last = p;
+      continue;
+    }
     const moved = metersBetween(last, p);
     if (line.length && moved < 0.5) continue; // standing still
     run += moved;
     height = p.height ?? height;
-    line.push({
-      run,
-      height,
-      x: radians(p.lon - first.lon) * EARTH * flatten,
-      y: radians(p.lat - first.lat) * EARTH,
-    });
+    line.push({ run, height, x: x + shift.x, y: y + shift.y });
     last = p;
   }
   if (run < SHORTEST) throw new TrackError('That track is under 1 km.');

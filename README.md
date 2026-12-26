@@ -15,7 +15,7 @@ Everyone in the race has the same goal time, the same fitness and the same gels.
 - **Change the day.** Four made-up courses, marathon or half, six fitness levels, up to eight gels you place yourself.
 - **Slow for hills.** One switch turns a plan from even pace into even effort, and shows why they are not the same.
 - **Take five short challenges.** Avoid the wall, run a true negative split, beat even pace up a late climb, time three gels, find the edge.
-- **Open your own GPX file.** It is read inside the page and never uploaded or stored.
+- **Open your own GPX file.** It is read inside the page and never uploaded or stored. Pieces of a paused recording are joined end to end.
 - **Keep the plan.** Every split in kilometers or miles, a pace band to print or copy, and an address that holds the whole setup.
 
 Mouse, touch and keyboard all work. Every point and gel on the chart takes arrow keys.
